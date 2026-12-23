@@ -1293,7 +1293,8 @@ def cmd_install_hooks(project) -> int:
     hooks.mkdir(exist_ok=True)
     # the Python that runs this command: a bare "python" is missing on many systems, and the hook would fail without a word
     python, tools = Path(sys.executable).as_posix(), Path(__file__).resolve().parent.as_posix()
-    sync = f'"{python}" "{tools}/check.py" "{project.as_posix()}" --sync --quiet'
+    sync_args = [f"{tools}/check.py", project.as_posix(), "--sync", "--quiet"]
+    sync = f'"{python}" "{sync_args[0]}" "{sync_args[1]}" --sync --quiet'
     block = ("# tracespec:begin\n"
              f"{sync} >/dev/null 2>&1 || true\n"
              "# tracespec:end\n")
@@ -1315,8 +1316,9 @@ def cmd_install_hooks(project) -> int:
     print("every session, which rules cover the code it reads or edits; the second refreshes the live layer after every edit:")
     print(json.dumps({"hooks": {
         "PreToolUse": [{"matcher": "Read|Edit|Write|MultiEdit", "hooks": [
-            {"type": "command", "command": f'"{python}" "{tools}/context.py"', "timeout": 10}]}],
-        "PostToolUse": [{"matcher": "Edit|Write|MultiEdit", "hooks": [{"type": "command", "command": sync}]}]}}, indent=2))
+            {"type": "command", "command": python, "args": [f"{tools}/context.py"], "timeout": 10}]}],      # args: no shell reads it
+        "PostToolUse": [{"matcher": "Edit|Write|MultiEdit", "hooks": [{"type": "command", "command": python, "args": sync_args}]}]}},
+        indent=2))
     return 0
 
 

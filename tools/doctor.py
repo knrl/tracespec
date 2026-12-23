@@ -6,6 +6,7 @@ a project (the local cache folder may be created); the one test run is optional 
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import shutil
@@ -20,6 +21,8 @@ import store  # noqa: E402
 
 AGENTS = ("tracespec-coder", "tracespec-test-writer")
 MIN_PYTHON = (3, 10)
+MIN_CLAUDE = (2, 1, 139)           # runs a hook that has `args`; an older one ignores them, and the guard would be off without a word
+BLOCKING_CLAUDE = (2, 1, 295)      # knows `onFailure: block`: a guard that cannot start stops the call
 Check = tuple[str, str]
 
 
@@ -39,13 +42,41 @@ def machine_checks() -> list[Check]:
     return out
 
 
-def hook_command(agent_text: str) -> list[str] | None:
-    """The guard hook's command line from an agent file, as a list of arguments."""
+def claude_version() -> tuple[int, ...] | None:
+    """The version of Claude Code: of the session this runs in, or else of the `claude` on the PATH."""
+    program = os.environ.get("CLAUDE_CODE_EXECPATH") or shutil.which("claude")
+    try:
+        p = subprocess.run([program, "--version"], capture_output=True, text=True, timeout=30) if program else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)", p.stdout) if p else None
+    return tuple(map(int, m.groups())) if m else None
+
+
+def claude_check() -> Check:
+    v, form = claude_version(), "{}.{}.{}".format
+    if v is None:
+        return "warn", (f"the version of Claude Code could not be read here: it has to be {form(*MIN_CLAUDE)} or newer, or the guard hook "
+                        "of the agents does not run")
+    if v < MIN_CLAUDE:
+        return "FAIL", (f"Claude Code {form(*v)} cannot run the guard hook of the agents, and would let every call through: update it to "
+                        f"{form(*MIN_CLAUDE)} or newer")
+    if v < BLOCKING_CLAUDE:
+        return "warn", (f"Claude Code {form(*v)} lets a call through when the guard hook cannot start: {form(*BLOCKING_CLAUDE)} or newer "
+                        "stops it")
+    return "ok", f"Claude Code {form(*v)}"
+
+
+def hook_command(agent_text: str) -> tuple[list[str], bool] | None:
+    """The guard hook of an agent file: (program and arguments, whether a shell has to take the command apart)."""
     m = re.search(r'^\s*command:\s*"(.*)"\s*$', agent_text, re.M)
+    args = re.search(r"^\s*args:\s*(\[.*\])\s*$", agent_text, re.M)
     if not m:
         return None
     try:
-        return shlex.split(m.group(1).replace('\\"', '"'))
+        if args:
+            return [m.group(1), *map(str, json.loads(args.group(1)))], False
+        return shlex.split(m.group(1).replace('\\"', '"')), True
     except ValueError:
         return None
 
@@ -58,10 +89,14 @@ def agent_checks(agents_dir: Path, project: Path | None, layout: dict | None) ->
             out.append(("FAIL", f"agent {name} is not installed in {agents_dir}: run `python install.py` from the TraceSpec "
                                 "repository, then restart Claude Code"))
             continue
-        cmd = hook_command(path.read_text(encoding="utf-8", errors="replace"))
+        cmd, in_shell = hook_command(path.read_text(encoding="utf-8", errors="replace")) or ([], False)
         if not cmd or len(cmd) < 3 or "guard.py" not in cmd[1]:
             out.append(("FAIL", f"agent {name} has no guard hook: without it the agents can see each other's work. "
                                 "Run `python install.py` again"))
+            continue
+        if in_shell:                                         # from before `args`: PowerShell cannot read it
+            out.append(("FAIL" if os.name == "nt" else "warn", f"agent {name} is from an older version: on Windows without Git Bash its "
+                        "guard hook cannot start. Run `python install.py` again, then restart Claude Code"))
             continue
         python, guard, role = cmd[0], Path(cmd[1]), cmd[2]
         if not (Path(python).is_file() or shutil.which(python)):
@@ -147,6 +182,7 @@ def doctor(project: Path | None, agents_dir: Path | None = None, run: bool = Tru
         checks.append(("warn", "no .tracespec.json here or above: run `check.py <folder> --init` to set up a project"))
     else:
         checks += project_checks(project, run)
+    checks.append(claude_check())
     checks += agent_checks(agents_dir or default_agents_dir(), project, layout)
     return checks
 

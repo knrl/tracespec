@@ -2,7 +2,8 @@
 
 ## What you need
 
-- [Claude Code](https://claude.com/claude-code).
+- [Claude Code](https://claude.com/claude-code) 2.1.139 or newer. An older one cannot run the hook that keeps the tests and the code apart. From
+  2.1.295 on, a hook that cannot start also stops the call instead of letting it through.
 - Python 3.10 or newer. TraceSpec has no other dependencies.
 - A project with a test runner that can write JUnit XML (pytest, vitest, jest with `jest-junit`, Go with `gotestsum`, Maven, Gradle,
   dotnet with a JUnit logger). For Python, `pip install pytest`. Step 0 of your first change runs the suite and tells you what is
@@ -28,7 +29,7 @@ In the project you want to change, one command each (the tool lives in the insta
 
 ```bash
 python ~/.claude/skills/tracespec/tools/check.py . --init      # writes .tracespec.json from what it finds (optional; propose does it too)
-python ~/.claude/skills/tracespec/tools/check.py . --doctor    # Python, git, agents and their guard hook, your test command
+python ~/.claude/skills/tracespec/tools/check.py . --doctor    # Python, git, Claude Code, agents and their guard hook, your test command
 ```
 
 `--doctor` prints `ok`, `warn` or `FAIL` for each check, with the fix next to every failure. Run it again after installing or

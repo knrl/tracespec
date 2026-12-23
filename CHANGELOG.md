@@ -56,6 +56,10 @@ format of what TraceSpec writes into a project; the notes say so when they do.
 
 ### Security
 
+- **The guard hook of the build agents starts without a shell.** On Windows without Git Bash, PowerShell could not read the command. Claude Code
+  before 2.1.310 then let every call through, so the tests and the code were not kept apart; later versions block every call. A guard that cannot
+  start now also stops the call (from Claude Code 2.1.295 on). TraceSpec needs Claude Code 2.1.139 or newer, `--doctor` checks it, and the agents
+  may use PowerShell under the same limits. **Run `python install.py` again** to update the agents, and `--install-hooks` for the optional hooks.
 - The guard hook refuses the call when it cannot read `.tracespec.json` (for example, during a merge conflict). It used to crash, which let
   the call through.
 - The guard hook applies the limits of the Write tool to shell commands that plainly write a file: redirections, `cp`, `mv`, `rm`, `tee`,

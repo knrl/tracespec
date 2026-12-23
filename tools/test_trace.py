@@ -396,7 +396,11 @@ class HookTests(unittest.TestCase):
             subprocess.run(["git", "-C", tmp, "init", "-q"], capture_output=True, check=True)
             rc, out = env.run("--install-hooks")
             self.assertEqual(rc, 0, out)
-            self.assertIn("PostToolUse", out)                           # the optional Claude Code snippet is printed, not written
+            hooks = json.loads(out[out.index("{"):])["hooks"]             # the optional Claude Code snippet is printed, not written
+            self.assertEqual(set(hooks), {"PreToolUse", "PostToolUse"})
+            for h in (group["hooks"][0] for groups in hooks.values() for group in groups):       # program and arguments apart: no shell
+                self.assertEqual(h["command"], Path(sys.executable).as_posix())
+                self.assertTrue(Path(h["args"][0]).is_file(), h)
             env.run("--install-hooks")
             for name in ("post-commit", "post-merge", "post-checkout"):
                 text = (Path(tmp) / ".git" / "hooks" / name).read_text()

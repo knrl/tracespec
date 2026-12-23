@@ -63,6 +63,10 @@ change does not flag its callers. If you see unrelated findings, check that the 
 **Every tool call of a build agent is refused with "The guard could not check this call".** The guard cannot read `.tracespec.json`, for
 example because of a merge conflict in it, so it lets nothing through. Repair the file; `check.py . --doctor` confirms it.
 
+**Every tool call of a build agent is blocked on Windows, or its hook "cannot start".** Agents installed by an older version of TraceSpec need
+Git Bash for their guard hook, and Claude Code did not find one. Run `python install.py` again and restart Claude Code. If you do have Git for
+Windows, check the environment variable `CLAUDE_CODE_GIT_BASH_PATH`: it has to name a `bash.exe` that exists.
+
 **Strange characters in the output on Windows.** The tool switches its output to UTF-8. If your terminal still shows garbage, run
 `chcp 65001` or use Windows Terminal.
 

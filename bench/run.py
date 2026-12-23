@@ -141,15 +141,18 @@ def command(claude: list[str], text: str, arm: str, args) -> list[str]:
     return cmd + ["--allowedTools", *[t for t in ALLOWED if arm == "tracespec" or t != "Skill"]]
 
 
+USED = {"inputtokens": "input", "outputtokens": "output", "cachereadinputtokens": "cacheRead", "cachecreationinputtokens": "cacheWrite"}
+
+
 def tokens(answer: dict) -> dict[str, int]:
     """Input, output and cache tokens of all models of a session, subagents included."""
     out = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
     used = answer.get("modelUsage") or answer.get("model_usage") or {}
     for part in list(used.values()) if isinstance(used, dict) and used else [answer.get("usage") or {}]:
         for key, n in part.items() if isinstance(part, dict) else []:
-            k = key.lower().replace("_", "")
-            if isinstance(n, int) and "token" in k:
-                out["cacheRead" if "cacheread" in k else "cacheWrite" if "cachecreation" in k else "output" if "output" in k else "input"] += n
+            kind = USED.get(key.lower().replace("_", ""))       # by exact name: maxOutputTokens is a limit of the model, not a use
+            if kind and isinstance(n, int):
+                out[kind] += n
     return out
 
 

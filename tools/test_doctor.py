@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -109,6 +110,34 @@ class DoctorTests(unittest.TestCase):
             fails = messages(doctor.doctor(root, agents, run=False), "FAIL")
             self.assertEqual(len(fails), 2)
             self.assertIn("does not exist", fails[0])
+
+    def test_a_hook_that_needs_a_shell_is_named(self):
+        old = '          command: "\\"C:/py/python.exe\\" \\"C:/skill dir/tools/guard.py\\" coder"\n'
+        self.assertEqual(doctor.hook_command(old), (["C:/py/python.exe", "C:/skill dir/tools/guard.py", "coder"], True))
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in doctor.AGENTS:
+                (Path(tmp) / f"{name}.md").write_text(old)
+            for system, level in (("nt", "FAIL"), ("posix", "warn")):
+                with mock.patch.object(doctor, "os", mock.Mock()) as fake:
+                    fake.name = system
+                    found = doctor.agent_checks(Path(tmp), None, None)
+                self.assertEqual(levels(found), [level, level])
+                self.assertIn("without Git Bash", found[0][1])
+
+    def test_the_version_of_claude_code(self):
+        for version, level, text in (((2, 1, 138), "FAIL", "let every call through"), ((2, 1, 139), "warn", "2.1.295 or newer stops it"),
+                                     ((2, 1, 294), "warn", "2.1.295"), ((2, 1, 295), "ok", "2.1.295"), ((3, 0, 0), "ok", "3.0.0"),
+                                     (None, "warn", "could not be read")):
+            with mock.patch.object(doctor, "claude_version", return_value=version):
+                got = doctor.claude_check()
+            self.assertEqual(got[0], level, version)
+            self.assertIn(text, got[1])
+
+    def test_the_version_is_read_from_the_program(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict("os.environ", {"CLAUDE_CODE_EXECPATH": sys.executable}):
+            self.assertEqual(doctor.claude_version(), sys.version_info[:3])          # any program that answers --version
+            with mock.patch.dict("os.environ", {"CLAUDE_CODE_EXECPATH": str(Path(tmp) / "gone")}):
+                self.assertIsNone(doctor.claude_version())
 
     def test_a_hook_that_lets_a_hidden_read_through_is_a_problem(self):
         with tempfile.TemporaryDirectory() as tmp:

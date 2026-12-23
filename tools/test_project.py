@@ -89,8 +89,8 @@ class RepositoryTests(unittest.TestCase):
     def test_no_machine_specific_paths_or_other_skills_are_referenced(self):
         offenders = []
         for f in list(REPO.rglob("*.md")) + list(REPO.rglob("*.py")) + list(REPO.rglob("*.yml")):
-            if ".git" in f.parts or f.name == "test_project.py" or "examples" in f.parts:
-                continue
+            if ".git" in f.parts or f.name == "test_project.py" or "examples" in f.parts or REPO / "bench/results" in f.parents:
+                continue                                          # (bench/results: local and never committed)
             text = f.read_text(encoding="utf-8", errors="ignore")
             for needle in ("C:/Users/", "C:\\Users\\", "service-build-loop", "icron"):
                 if needle.lower() in text.lower():

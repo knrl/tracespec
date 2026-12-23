@@ -33,7 +33,8 @@ What it does that is worth knowing about:
   `CLAUDE.md`.
 - **The agent hooks are a guard, not a sandbox.** `guard.py` stops the test agent and the coder agent from reading each other's files
   and from writing protected paths, with the file tools or with the usual shell commands (redirections, `cp`, `mv`, `rm`, `sed -i`).
-  When it cannot decide, it refuses. It is built to catch honest mistakes. A shell command can be written in a way no pattern catches,
+  When it cannot decide, it refuses, and from Claude Code 2.1.295 on a guard that cannot start stops the call too. It needs Claude Code
+  2.1.139 or newer; `check.py --doctor` checks the version. It is built to catch honest mistakes. A shell command can be written in a way no pattern catches,
   and it is not a security boundary against a hostile agent.
 - **The audit is tamper-evident, not tamper-proof.** The ledger and the trace baseline make edits outside the process visible.
   Anyone with write access to the repository can rewrite all of them together. Protect `.tracespec/` with code owners, branch

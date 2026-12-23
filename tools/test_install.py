@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
+import doctor  # noqa: E402
 
 
 def run(script: Path, *args: str):
@@ -29,9 +31,10 @@ class InstallTests(unittest.TestCase):
                 self.assertNotIn("{skill_dir}", text)
                 self.assertIn(target.resolve().as_posix() + "/tools/guard.py", text)
                 self.assertNotIn("{python}", text)
-                if "guard.py" in text:                         # the hook command is a YAML string, so its quotes are escaped
-                    self.assertIn('\\"' + Path(sys.executable).as_posix() + '\\" \\"' + target.resolve().as_posix()
-                                  + '/tools/guard.py\\"', text)
+                role = "coder" if "coder" in name else "tester"      # program and arguments apart: no shell has to read the command
+                self.assertEqual(doctor.hook_command(text), ([Path(sys.executable).as_posix(), target.resolve().as_posix()
+                                                              + "/tools/guard.py", role], False))
+                self.assertIn("          onFailure: block\n", text)
 
     def test_an_update_removes_files_the_new_version_no_longer_has(self):
         with tempfile.TemporaryDirectory() as tmp:

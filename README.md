@@ -64,7 +64,7 @@ AI:  Gate 5 passed. Archived to .tracespec/changes/archive/2026-11-25-add-discou
 
 ## Use it in three steps
 
-You need [Claude Code](https://claude.com/claude-code) and Python 3.10 or newer. Nothing else.
+You need [Claude Code](https://claude.com/claude-code) 2.1.139 or newer and Python 3.10 or newer. Nothing else.
 
 **1. Install** (once)
 

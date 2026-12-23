@@ -58,6 +58,17 @@ def guard(root: Path, role: str, tool: str, **tool_input):
 
 
 class GuardTests(unittest.TestCase):
+    def test_powershell(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_project(tmp, layout={"tests": ["tests/**"], "code": ["src/**"]})
+            results = f'& "{sys.executable}" "{HERE / "results.py"}" "{root}" AC-1'
+            for command, verdict in ((results, "allow"), ("Get-Content docs/a.md", "allow"), ("ls docs", "allow"),
+                                     ("Get-Content tests/t.py", "deny"), ("gc .\\tests\\t.py", "deny"), ("Set-Content tests/t.py x", "deny"),
+                                     ("Set-Content .tracespec.json x", "deny"), ("Get-ChildItem -Recurse", "deny"), ("dir -Recurse", "deny"),
+                                     ("gci -r", "deny"), ("ls -Depth 3", "deny"), ("python -m pytest", "deny")):
+                self.assertEqual(guard(root, "coder", "PowerShell", command=command), verdict, command)
+            self.assertEqual(guard(root, "coder", "Bash", command="ls -r docs"), "allow")
+
     def test_roles(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = make_project(tmp, layout={"tests": ["tests/**"], "code": ["src/**"]})

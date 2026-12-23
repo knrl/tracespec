@@ -24,7 +24,8 @@ else:
     pathlib.Path("shop/money.py").write_text("broken(")
 print(json.dumps({"subtype": "success", "is_error": False, "result": "done", "total_cost_usd": 0.5, "num_turns": 3,
                   "permission_denials": [{"tool_name": "Bash", "tool_input": {"command": "pip install x"}}] if "--add-dir" in sys.argv else [],
-                  "modelUsage": {"a": {"inputTokens": 10, "outputTokens": 20, "cacheReadInputTokens": 5, "costUSD": 0.4},
+                  "modelUsage": {"a": {"inputTokens": 10, "outputTokens": 20, "cacheReadInputTokens": 5, "costUSD": 0.4,
+                                       "contextWindow": 200000, "maxOutputTokens": 64000},
                                  "b": {"inputTokens": 1, "outputTokens": 2, "cacheCreationInputTokens": 7}}}))
 '''
 

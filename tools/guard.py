@@ -41,6 +41,8 @@ DIRECT_TEST_RUN = re.compile(
 RECURSIVE = re.compile(
     r"\b(grep|egrep|fgrep)\b[^|;&]*\s-\w*[rR]|\brg\b|\bfind\b|\btree\b|\bls\b[^|;&]*-\w*R"
     r"|Get-ChildItem[^|;&]*-Recurse|\bdir\b[^|;&]*/s|\bgci\b[^|;&]*-r")
+# PowerShell's own names for it, in any case and shortened: -Recurse, -r, -Depth (`ls -r` in Bash only turns the order round)
+PS_RECURSIVE = re.compile(r"\b(ls|dir|gci|get-childitem)\b[^|;&]*\s-(r|re|rec\w*|depth)\b", re.I)
 
 
 def deny(reason: str) -> None:
@@ -310,7 +312,7 @@ def main() -> None:
         if DIRECT_TEST_RUN.search(cmd) or (test_cmd and test_cmd in cmd):
             deny("Run the tests only with: python <tracespec skill folder>/tools/results.py <project folder> "
                  "[AC-n ...] (it reports which tests pass or fail, without showing test or code text).")
-        if RECURSIVE.search(cmd):
+        if RECURSIVE.search(cmd) or (tool == "PowerShell" and PS_RECURSIVE.search(cmd)):
             deny("Recursive listing or searching could show the hidden files. Use the Grep or Glob tool with a path, "
                  f"or name the folder you need. {rules.why}")
         sys.exit(0)
