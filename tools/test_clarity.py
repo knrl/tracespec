@@ -25,6 +25,10 @@ class ClarityTests(unittest.TestCase):
         self.assertEqual(self.codes("Total is the sum of items", "a bad price is handled properly, etc."), {"SPEC016"})
         self.assertEqual(self.codes("The button says `Pay fast` or \"as needed\"", "total([1,2]) is 3"), set())
 
+    def test_fast_only_flagged_in_english_sentences(self):
+        self.assertEqual(self.codes("Die Antwort kommt fast immer sofort", "total([1,2]) is 3"), set())
+        self.assertEqual(self.codes("The page loads fast", "total([1,2]) is 3"), {"SPEC016"})
+
     def test_a_limit_needs_a_criterion_at_exactly_that_value(self):
         self.assertEqual(self.codes("Orders over 100 get 10% off", "total([150]) is 135"), {"SPEC017"})
         self.assertEqual(self.codes("Orders over 100 get 10% off", "total([100.00]) is 100 and total([100.01]) is 90.01"), set())

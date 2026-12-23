@@ -17,6 +17,10 @@ VAGUE = re.compile(r"\b(" + "|".join((
     r"fast", r"quick(?:ly)?", r"slowly", r"efficient(?:ly)?", r"user[- ]friendly", r"intuitive(?:ly)?", r"seamless(?:ly)?", r"robust(?:ly)?",
     r"graceful(?:ly)?", r"flexibl[ey]", r"as (?:needed|required|appropriate|expected|usual|necessary)", r"(?:if|when|where) (?:possible|needed|necessary|"
     r"appropriate|applicable)", r"and so on", r"and/or", r"etc")) + r")\b", re.I)
+# Some words in VAGUE (e.g. German "fast" = "almost") are common exact words in another language.
+# Only flag them when the sentence also contains a common English function word.
+ENGLISH_HINT = re.compile(r"\b(?:the|a|an|is|are|was|were|be|been|to|of|and|or|in|on|for|with|that|this|it|as|at|by|from|not|must|should|will|can|when|if)\b", re.I)
+AMBIGUOUS_LANG = frozenset({"fast"})
 QUOTED = re.compile(r"`[^`]*`|\"[^\"]*\"|“[^”]*”")
 NUMBER = r"(\d+(?:[,\u00a0\u202f]\d{3})*(?:\.\d+)?)"      # 5,000 or 100.00
 UNIT = r"(?:\s*[^\W\d]+){0,3}?"        # "10 units or more"
@@ -51,7 +55,12 @@ def check(rows: list[dict], criteria: dict[str, list[str]], add) -> None:
             continue
         is_rule = not r["id"].startswith("AC-")
         text = r["cells"][1] if is_rule else r["cells"][2] if len(r["cells"]) > 2 else ""
-        words = list(dict.fromkeys(m.group(0).lower() for m in VAGUE.finditer(QUOTED.sub(" ", text))))
+        unquoted = QUOTED.sub(" ", text)
+        has_english = bool(ENGLISH_HINT.search(unquoted))
+        words = list(dict.fromkeys(
+            w for m in VAGUE.finditer(unquoted)
+            if (w := m.group(0).lower()) not in AMBIGUOUS_LANG or has_english
+        ))
         if words:
             add("SPEC016", "warning", f"{r['id']} says '{', '.join(words)}': two readers can take that in two ways. Say what can be measured, a "
                 "value or an example")
