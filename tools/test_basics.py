@@ -210,6 +210,49 @@ class DetectTests(unittest.TestCase):
             self.assertEqual(d["stack"], "python")
             self.assertIn("--junitxml=.tracespec-junit.xml", d["testCmd"])
 
+    def test_detect_non_python_presets(self):
+        import check
+
+        junit = ".tracespec-junit.xml"
+        cases = [
+            ("vitest", "package.json", '{"devDependencies":{"vitest":"*"}}',
+             ["npx", "vitest", "run", "--reporter=junit", f"--outputFile={junit}"], junit, {}),
+            ("jest", "package.json", '{"devDependencies":{"jest":"*"}}',
+             ["npx", "jest", "--reporters=jest-junit"], junit,
+             {"JEST_JUNIT_OUTPUT_DIR": ".", "JEST_JUNIT_OUTPUT_NAME": junit}),
+            ("go", "go.mod", "module sample",
+             ["gotestsum", "--junitfile", junit, "./..."], junit, {}),
+            ("maven", "pom.xml", "<project/>",
+             ["mvn", "-q", "test"], "target/surefire-reports/TEST-*.xml", {}),
+        ]
+        for name, marker, contents, command, report, env in cases:
+            with self.subTest(preset=name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / marker).write_text(contents, encoding="utf-8")
+                layout = check.detect(root)
+                self.assertEqual(layout["testCmd"], command)
+                self.assertEqual(layout["junit"], report)
+                self.assertEqual(layout["testEnv"], env)
+
+    def test_detect_gradle_with_and_without_wrapper(self):
+        import check
+
+        cases = [
+            ("linux", None, "gradle"),
+            ("linux", "gradlew", "./gradlew"),
+            ("win32", "gradlew.bat", "gradlew.bat"),
+        ]
+        for platform, wrapper, executable in cases:
+            with self.subTest(platform=platform, wrapper=wrapper), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                put(root, "build.gradle.kts")
+                if wrapper:
+                    put(root, wrapper)
+                with mock.patch.object(check.sys, "platform", platform):
+                    layout = check.detect(root)
+                self.assertEqual(layout["testCmd"], [executable, "test"])
+                self.assertEqual(layout["junit"], "build/test-results/test/*.xml")
+
     def test_dotnet_reports_are_read_where_each_test_project_writes_them(self):
         import check
         with tempfile.TemporaryDirectory() as tmp:
