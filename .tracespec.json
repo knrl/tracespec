@@ -12,6 +12,16 @@
         "knrl"
       ],
       "approvedOn": "2026-12-23"
+    },
+    "leaner-change": {
+      "title": "Close three holes, and a lighter change",
+      "tier": "standard",
+      "phase": "archived",
+      "archivedAs": ".tracespec/changes/archive/2026-12-23-leaner-change",
+      "approvedBy": [
+        "knrl"
+      ],
+      "approvedOn": "2026-12-23"
     }
   },
   "layout": {

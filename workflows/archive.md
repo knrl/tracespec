@@ -5,7 +5,7 @@
 Archive is the only way a living spec is written. `--go` runs it when everything is in place; `check.py <project> --archive` does it by hand.
 
 ## What it does
-- It runs the tests and every check again, and refuses on any error, an open finding, a missing review, or a living spec somebody edited by hand.
+- It runs the tests and every check again, and refuses on any error, an open finding, a missing review, code, a rule or a criterion that changed after the last review, or a living spec somebody edited by hand.
 - It merges the change into the living specs (added rows appended, changed rows replaced, removed rows moved to "Withdrawn"; IDs never reused), writes the new **baseline** (`trace.db`: the links from ticket to function, with a hash of each) and a **ledger** line (`history.jsonl`).
 - It refreshes the baseline of other capabilities whose code this change touched, only if all their criteria pass.
 - It moves the folder to `.tracespec/changes/archive/<date>-<change>/` and prints a `REPORT`.

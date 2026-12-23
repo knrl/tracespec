@@ -170,7 +170,7 @@ def inside(rel: str | None, folder: str) -> bool:
 def find_project(path: str | Path) -> Path | None:
     p = Path(path).resolve()
     for d in [p, *p.parents]:
-        if (d / STATE).is_file():
+        if os.path.isfile(d / STATE):                      # Path.is_file of an older Python raises for a name that is too long
             return d
     return None
 

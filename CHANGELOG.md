@@ -10,6 +10,30 @@ format of what TraceSpec writes into a project; the notes say so when they do.
 
 - **A second example project,** [`examples/library`](examples/library): a small change with one document, a bug fix and a refactor.
 - A short recording at the top of the README, and links to TraceSpec's own specs in [Examples](docs/examples.md).
+- **`--new ... --context <file>...`** also prints the rules and criteria that the files you expect to change have to keep.
+
+### Changed
+
+- **The tool writes the overview of a small change** (at most 3 rules and 3 decisions) from the approved proposal, before the review. It may be
+  edited; until then it follows the documents. For a larger change the agent writes the page while the reviewer works, and no skeleton is created first.
+- **Fewer turns to the first draft.** For a small change `--new ... --go` prints the template with the name, the title and the next free numbers
+  filled in, and what to ask. In a folder without `.tracespec.json` it says how to set the project up.
+- **The brief of an agent names what to open,** so that it can read all of it at once, and the reviewer's brief has the git command that shows the change.
+- **Shorter test runs and output.** A suite that takes less than 20 seconds always runs completely, so no second run is needed. `results.py` names
+  the tests of the criteria it was asked for, and at most 10 others that fail.
+- A small change with more than 3 rules may stay in the small tier; `TIER001` says that it could be split.
+- The three agents have the same list of tools. The guard still refuses every edit of the reviewer.
+
+### Fixed
+
+- **A build agent could copy a folder with hidden files and read the copy.** The guard refuses to copy, move or archive such a folder.
+- **Code written after the review was never reviewed.** When code, a rule or a criterion changes after a review, `--go` asks the same reviewer to
+  look at it, and `--archive` refuses until then. The developer can skip it.
+- **A criterion added by a second approval was not checked before its code was written.** It goes through gate 3 now, and an edit of the tests
+  alone no longer counts as a coding attempt.
+- On Linux with an older Python (seen with 3.10), the guard refused every command with a word of more than 255 characters, such as JSON
+  without spaces.
+- A change that 0.3.0 started goes on as before: no gate and no review is asked for a second time.
 
 ## [0.3.0] - 2026-12-23
 

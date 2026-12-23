@@ -1,0 +1,21 @@
+# Tasks: Close three holes, and a lighter change
+
+## 1. The agents: what they can reach, and their test runs
+
+- [x] T-1 guard.py refuses copies of folders with hidden files, one tool list in the agent files, results.py runs a short suite once and prints less (serves D-1, D-2, D-11, FR-4, FR-5, FR-19, FR-20, AC-14, AC-15, AC-16, AC-17, AC-18, AC-49, AC-50, AC-51, AC-52, AC-53, AC-54) files: tools/guard.py, tools/results.py symbols: tools/guard.py::<module> ;; tools/guard.py::Rules.hidden_in_copy ;; tools/guard.py::changed_by ;; tools/guard.py::command_of ;; tools/guard.py::expanded ;; tools/guard.py::main ;; tools/guard.py::simple_commands ;; tools/guard.py::taken_along ;; tools/guard.py::taken_by ;; tools/guard.py::tar_takes ;; tools/guard.py::written_paths ;; tools/results.py::<module> ;; tools/results.py::_keep ;; tools/results.py::is_short ;; tools/results.py::line_of ;; tools/results.py::main ;; tools/results.py::run_tests
+
+## 2. The holes in the flow
+
+- [x] T-2 Gate 3 for criteria that came later, attempts that only code can end, and a review of what changed after the review (serves D-3, D-4, D-5, D-6, FR-6, FR-7, FR-8, AC-19, AC-20, AC-21, AC-22, AC-23, AC-24, AC-25, AC-26, AC-27, AC-28, AC-55, AC-56) files: tools/check.py, tools/ledger.py, tools/steps.py, tools/strength.py, tools/tracing.py symbols: tools/check.py::cmd_archive ;; tools/check.py::cmd_review ;; tools/check.py::cmd_task_start ;; tools/check.py::dispatch ;; tools/check.py::evaluate ;; tools/ledger.py::<module> ;; tools/ledger.py::code_of_change ;; tools/steps.py::<module> ;; tools/steps.py::_review ;; tools/steps.py::_task ;; tools/steps.py::_verify ;; tools/steps.py::after_approval ;; tools/steps.py::changed_since_review ;; tools/steps.py::criteria_hashes ;; tools/steps.py::reviewed_now ;; tools/steps.py::unjudged ;; tools/strength.py::<module> ;; tools/strength.py::code_hash ;; tools/tracing.py::check
+
+## 3. Fewer turns
+
+- [x] T-3 What `--new` prints, the overview of a small change, the briefs with files and the diff command, and SKILL.md (serves D-7, D-8, D-9, D-10, FR-9, FR-10, FR-11, FR-12, FR-13, FR-14, FR-15, FR-16, FR-17, FR-18, AC-29, AC-30, AC-31, AC-32, AC-33, AC-34, AC-35, AC-36, AC-37, AC-38, AC-39, AC-40, AC-41, AC-42, AC-43, AC-44, AC-45, AC-46, AC-47, AC-48, needs T-2) files: tools/check.py, tools/context.py, tools/ledger.py, tools/links.py, tools/overview.py, tools/steps.py, tools/tracing.py symbols: tools/check.py::<module> ;; tools/check.py::_to_propose ;; tools/check.py::affected_areas ;; tools/check.py::cmd_context ;; tools/check.py::cmd_new ;; tools/check.py::cmd_overview ;; tools/check.py::evaluate ;; tools/check.py::run ;; tools/context.py::<module> ;; tools/context.py::lines ;; tools/ledger.py::since_start ;; tools/links.py::files_with_tests ;; tools/overview.py::<module> ;; tools/overview.py::check_overview ;; tools/overview.py::check_text ;; tools/overview.py::outdated ;; tools/overview.py::page ;; tools/overview.py::untouched ;; tools/overview.py::write ;; tools/steps.py::<module> ;; tools/steps.py::Situation.code_files ;; tools/steps.py::Situation.hand_over ;; tools/steps.py::Situation.reviewed_files ;; tools/steps.py::Situation.test_files ;; tools/steps.py::Step ;; tools/steps.py::Step.__init__ ;; tools/steps.py::Step.lines ;; tools/steps.py::_review ;; tools/steps.py::_task ;; tools/steps.py::_verify ;; tools/steps.py::after_approval ;; tools/steps.py::what_changed ;; tools/tracing.py::areas
+
+## 4. The documents
+
+- [x] T-4 Agent files, workflows, reference.md, process.md, docs/, README.md and CHANGELOG.md say the new behaviour, and `scripts/make_example.py --check` passes (serves D-12, needs T-1, T-3)
+
+## 5. After the review
+
+- [x] T-5 The guard resolves lists in braces (IR-4), workflows/update.md says who changes the test of a criterion with another result (IR-3), and the missing spaces after a comma or `=` in guard.py, ledger.py and steps.py (serves D-1, D-12, AC-14, needs T-4) files: tools/guard.py, tools/ledger.py, tools/steps.py symbols: tools/guard.py::<module> ;; tools/guard.py::command_text ;; tools/guard.py::in_braces ;; tools/guard.py::lists_resolved ;; tools/guard.py::main ;; tools/guard.py::review ;; tools/ledger.py::<module> ;; tools/steps.py::<module>

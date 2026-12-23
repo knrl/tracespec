@@ -109,6 +109,22 @@ def task_lines(text: str | None) -> str:
     return "\n".join(l for l in normalize_tasks(text or "").split("\n") if TASK_LINE.match(l))
 
 
+def areas(text: str) -> list[tuple[str, str, str]]:
+    """The 'Affected areas' table: (path, new or changed, what)."""
+    out, on = [], False
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            on = "affected areas" in line.lower()
+            continue
+        if on and line.lstrip().startswith("|"):
+            cells = split_cells(line) + ["", ""]
+            first = cells[0].strip("*` ")
+            if not first or set(first) <= set("-: ") or first.lower() == "path" or "<<" in first:
+                continue
+            out.append((first.replace("\\", "/"), cells[1], cells[2]))
+    return out
+
+
 # ---- the model ---------------------------------------------------------------------------------------------
 
 def effective_spec(caps_after: dict[str, dict], design_text: str) -> str:
@@ -187,8 +203,9 @@ def build(spec: str, tasks: str | None, cases: list[dict] | None, baseline: list
 
 # ---- the deterministic checks ------------------------------------------------------------------------------
 
-def check(model: dict, gate: int, tasks_exist: bool, baseline_known: bool, add) -> dict:
-    """Add findings with add(code, severity, message, owner='agent'); return the coverage numbers."""
+def check(model: dict, gate: int, tasks_exist: bool, baseline_known: bool, add, unjudged=(), judged_before: bool = False) -> dict:
+    """Add findings with add(code, severity, message, owner='agent'); return the coverage numbers. unjudged: the criteria whose tests gate 3
+    has to judge. judged_before: gate 3 has passed for this change already, so its code may be there."""
     m = model
     ops = m["ops"]
     touched = {i for i, o in ops.items() if o in ("ADDED", "MODIFIED")}
@@ -229,9 +246,12 @@ def check(model: dict, gate: int, tasks_exist: bool, baseline_known: bool, add) 
         if gate == 3:
             for a, cs in m["tests_of"].items():
                 live = [c for c in cs if c["status"] != "skip"]
-                if not live or not all(c["status"] == "pass" for c in live):
+                if a not in unjudged or not live or not all(c["status"] == "pass" for c in live):
                     continue
-                if ops.get(a) == "MODIFIED":
+                if judged_before:
+                    add("TEST006", "warning", f"{a}: its tests already pass, perhaps because code of this change does it already; "
+                        "the test writer must say why (a test that cannot fail proves nothing)")
+                elif ops.get(a) == "MODIFIED":
                     add("TEST007", "error", f"{a} was modified, but its tests still pass: update a test to the new "
                         "behaviour so that it fails before the code changes")
                 elif ops.get(a) == "ADDED":

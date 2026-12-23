@@ -3,6 +3,7 @@ Run: python -m unittest test_speed   (from the tools folder)"""
 import contextlib
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import check  # noqa: E402
 import common  # noqa: E402
+import current  # noqa: E402
 import ledger  # noqa: E402
 import results  # noqa: E402
 import test_flow  # noqa: E402
@@ -288,6 +290,81 @@ class SomeTestsTests(Case):
         self.assertEqual(self.only("gotestsum ./...", "AC-1"), [])
         self.assertEqual(self.only("dotnet test", "AC-1"), [])
         self.assertEqual(self.only("dotnet test", "AC-2"), ["--filter", "FullyQualifiedName~AC2"])
+
+
+class ShortSuiteTests(Case):
+    """A suite below 20 seconds runs once and completely; the output stays short."""
+
+    def setUp(self):
+        super().setUp()
+        self.pytest()
+
+    def complete(self, took):
+        """A complete run, noted as if it had taken so many seconds; None: without its time."""
+        self.results()
+        note = json.loads(current.noted(self.env.root, "lastrun"))
+        note.pop("took", None)
+        current.note(self.env.root, "lastrun", json.dumps(note if took is None else dict(note, took=took)))
+
+    def started(self, *ids):
+        """The arguments of each run that `results.py` starts for these criteria, and what it prints."""
+        self.env.write(COUNTER, "")
+        rc, out = self.results(*ids)
+        self.assertEqual(rc, 0, out)
+        return self.env.read(COUNTER).splitlines(), out
+
+    def last_run(self):
+        return results.last_run(self.env.root, common.layout_of(self.env.root)[0])
+
+    def test_AC49_a_short_suite_runs_once_and_completely(self):
+        self.complete(took=19.9)
+        self.env.write("tests/test_cart.py", test_kit.STRONG + "\n\ndef test_later():\n    pass\n")
+        self.assertIsNone(self.last_run())
+        self.assertEqual(self.started("AC-1")[0], [""])
+        last = self.last_run()
+        self.assertIsNotNone(last)
+        self.assertEqual(len(last[0]), 3)
+
+    def test_AC50_from_20_seconds_on_a_part_runs_and_the_last_line_says_so(self):
+        self.complete(took=20)
+        runs, out = self.started("AC-1")
+        self.assertEqual(runs, ["-k AC1"])
+        last = out.strip().splitlines()[-1]
+        self.assertIn("without", last)
+        self.assertIn("last step", last)
+        self.assertNotIn("last step", self.results()[1])
+        self.complete(took=1)
+        self.assertNotIn("last step", self.started("AC-1")[1])              # a complete run, although it was asked for one criterion
+
+    def test_AC51_a_part_runs_when_the_time_of_this_command_is_not_known(self):
+        self.assertEqual(self.started("AC-1")[0], ["-k AC1"])               # no note
+        self.complete(took=1)
+        self.assertEqual(self.started("AC-1")[0], [""])                     # the note counts as long as nothing is missing or different
+        self.complete(took=None)
+        self.assertEqual(self.started("AC-1")[0], ["-k AC1"])
+        self.complete(took=1)
+        self.pytest("-q")
+        self.assertEqual(self.started("AC-1")[0], ["-q -k AC1"])
+
+    def test_AC53_a_test_that_is_known_to_fail_is_counted_and_not_named(self):
+        self.env.write("tests/test_cart.py", test_kit.STRONG + "\n\ndef test_old():\n    assert False\n")
+        self.env.state["layout"]["knownFailing"] = ["test_cart::test_old"]
+        self.env.save()
+        out = self.results()[1]
+        self.assertNotIn("test_old", out)
+        self.assertIn("2 passed, 1 failed, 0 error, 0 skipped", out)
+
+    def test_AC54_at_most_ten_other_tests_that_fail_are_named(self):
+        self.complete(took=1)
+        for failing in (10, 11):
+            with self.subTest(failing=failing):
+                more = "".join(f"\n\ndef test_other_{n:02}():\n    assert False\n" for n in range(failing))
+                self.env.write("tests/test_cart.py", test_kit.STRONG + more)
+                out = self.started("AC-1")[1]
+                self.assertIn("PASS  [AC-1]", out)
+                self.assertIn("Other tests that fail:", out)
+                self.assertEqual(len(set(re.findall(r"test_other_\d\d", out))), 10)
+                self.assertEqual(re.findall(r"and \d+ more", out), ["and 1 more"] if failing == 11 else [])
 
 
 class BaselineTests(Case):

@@ -2,12 +2,13 @@
 """Run a tracespec project's tests and report only what the build agents may see.
 
     python results.py <project>            all tests
-    python results.py <project> AC-12 FR-3 only tests whose name carries one of these IDs (a runner that can select tests runs only those)
+    python results.py <project> AC-12 FR-3 only tests whose name carries one of these IDs (a runner that can select tests runs only those,
+                                           unless the last complete run was short: then everything runs, and it counts as a complete run)
 
 The command is layout.testCmd in .tracespec.json; it must write JUnit XML to layout.junit (a file or a glob).
-For each test: its name, the spec IDs in the name (AC-3, AC_3 and AC3 all count), pass / fail / error / skip, and
-the first line of the reason (cut to 200 characters). Never the test code, never a traceback, never the code under
-test, and the command's own output is thrown away.
+For each test of the IDs, and for at most 10 others that fail: its name, the spec IDs in the name (AC-3, AC_3 and AC3 all count),
+pass / fail / error / skip, and the first line of the reason (cut to 200 characters). The rest is only counted, also a failing test of
+layout.knownFailing. Never the test code, never a traceback, never the code under test, and the command's own output is thrown away.
 Exit codes: 0 all selected tests pass, 1 some fail (or a requested ID has no test), 2 the tests could not be run.
 """
 from __future__ import annotations
@@ -24,12 +25,14 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (ID_RE, INTERNAL, STATE, TEST_ID_RE, classify, find_project, layout_of, matches, runnable, test_ids,  # noqa: E402
-                    walk_files)
+from common import (ID_RE, INTERNAL, STATE, TEST_ID_RE, classify, find_project, is_known_failing, layout_of, matches,  # noqa: E402
+                    runnable, test_ids, walk_files)
 
 TIMEOUT = 900
 CARRY_ON = "--continue-on-collection-errors"      # pytest: a test file that cannot be loaded does not stop the others
 KEEP = 3600                 # seconds: how long a complete run counts while no file changes
+SHORT = 20                  # seconds: a suite that took less runs completely, also when only some criteria are asked for
+OTHERS = 10                 # how many failing tests of other criteria are named
 
 
 def first_line(text: str | None) -> str:
@@ -129,6 +132,7 @@ def run_tests(project: Path, layout: dict, verbose: bool = False, extra: list[st
         except OSError:
             pass
     env = dict(os.environ, **{k: str(v) for k, v in layout["testEnv"].items()})
+    began = time.monotonic()
     try:
         ran = subprocess.run(runnable(cmd, project) + (extra or []), cwd=project, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
                              errors="replace", timeout=TIMEOUT)
@@ -136,6 +140,7 @@ def run_tests(project: Path, layout: dict, verbose: bool = False, extra: list[st
         return [], f"the test command '{cmd[0]}' was not found"
     except subprocess.TimeoutExpired:
         return [], f"the test command ran longer than {TIMEOUT} seconds"
+    took = time.monotonic() - began
     files = [Path(p) for p in glob.glob(pattern, recursive=True)]
     if not files:
         tail = " | ".join((ran.stderr or "").strip().splitlines()[-5:]) if verbose else ""
@@ -154,7 +159,7 @@ def run_tests(project: Path, layout: dict, verbose: bool = False, extra: list[st
             except OSError:
                 pass
     if not extra:
-        _keep(project, layout, before, cases)
+        _keep(project, layout, before, cases, took)
     return cases, None
 
 
@@ -217,12 +222,12 @@ def _output(project: Path, layout: dict, before: dict[str, str]) -> dict[str, st
     return {rel: now[rel] for rel in new if rel in ignored}
 
 
-def _keep(project: Path, layout: dict, before: dict[str, str], cases: list[dict]) -> None:
-    """Remember a complete run, with the files as they were when it began."""
+def _keep(project: Path, layout: dict, before: dict[str, str], cases: list[dict], took: float) -> None:
+    """Remember a complete run, with the files as they were when it began, its command and how many seconds it took."""
     import current
     try:
         current.note(project, "lastrun", json.dumps({"stamp": _stamp(layout, {**before, **_output(project, layout, before)}), "at": time.time(),
-                                                     "code": getattr(cases, "code", 0), "cases": cases}))
+                                                     "code": getattr(cases, "code", 0), "cases": cases, "took": took, "cmd": layout["testCmd"]}))
     except Exception:                    # without the cache the tests simply run again
         pass
 
@@ -250,6 +255,21 @@ def names_seen(project: Path) -> list[str]:
         return []
 
 
+def is_short(project: Path, layout: dict) -> bool:
+    """Whether the last complete run, however old, had this test command and took so little time that a part of it saves nothing."""
+    import current
+    try:
+        kept = json.loads(current.noted(project, "lastrun") or "{}")
+        return kept.get("cmd") == layout["testCmd"] and kept["took"] < SHORT
+    except Exception:                    # no note, or one without the time
+        return False
+
+
+def line_of(c: dict) -> str:
+    line = f"{c['status'].upper():5} [{', '.join(c['ids']) or '-'}] {c['name']}"
+    return line + (f" -- {c['reason']}" if c["reason"] and c["status"] != "pass" else "")
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         print(__doc__)
@@ -260,7 +280,7 @@ def main() -> int:
         return 2
     layout, _ = layout_of(project)
     wanted = [a for a in sys.argv[2:]]
-    some, cases, err = only(project, layout, wanted), [], None
+    some, cases, err = [] if is_short(project, layout) else only(project, layout, wanted), [], None
     if some:
         cases, err = run_tests(project, layout, extra=some)
         if err or not all(any(w in c["ids"] for c in cases) for w in wanted):      # nothing selected: it may have a name the runner cannot match
@@ -270,19 +290,27 @@ def main() -> int:
     if err:
         print("CANNOT RUN: " + err)
         return 2
-    selected = [c for c in cases if not wanted or any(w in c["ids"] for w in wanted)]
-    for c in selected:
-        ids = ", ".join(c["ids"]) or "-"
-        line = f"{c['status'].upper():5} [{ids}] {c['name']}"
-        if c["reason"] and c["status"] != "pass":
-            line += f" -- {c['reason']}"
-        print(line)
+    asked, others = [], []
+    for c in cases:
+        (asked if any(w in c["ids"] for w in wanted) else others).append(c)
+    selected = asked if wanted else cases
+    for c in asked:
+        print(line_of(c))
     missing = [w for w in wanted if not any(w in c["ids"] for c in cases)]
     for w in missing:
         print(f"NO TEST for {w}")
+    failing = [c for c in others if c["status"] in ("fail", "error") and not is_known_failing(c, layout["knownFailing"])]
+    if failing and wanted:
+        print("Other tests that fail:")
+    for c in failing[:OTHERS]:
+        print(line_of(c))
+    if len(failing) > OTHERS:
+        print(f"and {len(failing) - OTHERS} more")
     n = {s: sum(1 for c in selected if c["status"] == s) for s in ("pass", "fail", "error", "skip")}
     print(f"{n['pass']} passed, {n['fail']} failed, {n['error']} error, {n['skip']} skipped"
           + (" (the other tests were not run)" if some else f" ({len(cases)} tests in all)" if wanted else ""))
+    if some:
+        print("Only a part of the tests ran: run this once without criteria, as your last step.")
     return 0 if not (n["fail"] or n["error"] or missing) and selected else 1
 
 

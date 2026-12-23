@@ -1,5 +1,8 @@
 {
   "capabilities": [
-    "code-links"
+    "change-flow",
+    "code-links",
+    "isolation",
+    "test-runs"
   ]
 }

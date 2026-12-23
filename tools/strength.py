@@ -17,6 +17,7 @@ from pathlib import Path
 
 import current
 import sandbox
+from common import classify
 
 MAX_BREAKS = 60
 BUDGET = 120                # seconds for all breaks together
@@ -307,6 +308,12 @@ def key(finding: str) -> str:
 def tree_hash(project: Path) -> str:
     """Identifies the code and the tests a result belongs to."""
     return current.hash_now(current.WHOLE_TREE, {}, current.current_files(project)) or ""
+
+
+def code_hash(project: Path, layout: dict) -> str:
+    """Identifies the code without the tests: only a change of it is a coding attempt."""
+    files = {p: h for p, h in current.current_files(project).items() if classify(p, layout) == "code"}
+    return current.hash_now(current.WHOLE_TREE, {}, files) or ""
 
 
 def measurable(symbols) -> bool:

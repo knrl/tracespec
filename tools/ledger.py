@@ -20,7 +20,7 @@ import current
 import links
 import living
 import store
-from common import classify, criterion_result, fingerprint_text, read_document, specs_dir, write_atomic
+from common import SKIP_DIRS, classify, criterion_result, fingerprint_text, read_document, specs_dir, write_atomic
 
 LEAF = ("symbol", "test", "file")
 ROW_KINDS = ("rule", "criterion", "nongoal")
@@ -220,6 +220,33 @@ def committed_files(project: Path, start: str) -> list[str] | None:
         return sorted(f for f in files if (project / f).exists())
     diff = _git(project, "diff", "--name-only", "--no-renames", "--relative", "-z", start, "--", ".")
     return None if diff is None else sorted(files & set(diff.split("\0")))
+
+
+def code_of_change(project: Path, layout: dict, feat: dict, recorded: list[str]) -> dict[str, str]:
+    """The code and test files of a change -> their hash, "" for one that is gone: those that git reports as changed or new since the start
+    commit, also when they were changed already before it began, and those recorded on its tasks. Without git: all code and test files."""
+    files = current.current_files(project)
+    changed = changed_files(project)
+    if changed is None:
+        names = {*files, *recorded}
+    else:
+        names = {*changed, *recorded, *((committed_files(project, feat["startCommit"]) or []) if "startCommit" in feat else [])}
+    counts = lambda f: f in files or not (project / f).exists() and not SKIP_DIRS & set(f.split("/"))  # noqa: E731    (no build output)
+    return {f: files.get(f, "") for f in names if classify(f, layout) in ("code", "test") and counts(f)}
+
+
+def since_start(project: Path, start: str | None) -> tuple[list[str], list[str]] | None:
+    """(the tracked files that this change made differ from the commit it started from, the new files that git does not know), relative to
+    the project. None when that commit is not known or not in this repository."""
+    names = lambda commit: _git(project, "diff", "--name-only", "--no-renames", "--relative", "-z", commit, "--", ".")  # noqa: E731
+    differ = names(start) if start else None
+    if differ is None:
+        return None
+    changed, committed = set(differ.split("\0")) - {""}, committed_files(project, start)
+    if committed is not None:                            # not what a merge or a rebase brought in
+        changed &= {*committed, *(names("HEAD") or "").split("\0")}
+    new = (_git(project, "ls-files", "--others", "--exclude-standard", "-z") or "").split("\0")
+    return sorted(changed), sorted(f for f in new if f and not SKIP_DIRS & set(f.split("/")))
 
 
 def tick_task(tasks_text: str, tid: str, files: list[str], syms: list[str]) -> str | None:

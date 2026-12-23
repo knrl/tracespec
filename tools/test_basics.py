@@ -76,6 +76,13 @@ def guard(root: Path, role: str, tool: str, **tool_input):
     return "deny" if '"deny"' in p.stdout else "allow"
 
 
+def refusal(root: Path, role: str, tool: str, **tool_input) -> str:
+    """The reason that the agent reads, or "" when the call is allowed."""
+    ev = {"cwd": str(root), "tool_name": tool, "tool_input": tool_input}
+    p = subprocess.run([sys.executable, str(HERE / "guard.py"), role], input=json.dumps(ev), capture_output=True, text=True)
+    return json.loads(p.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if '"deny"' in p.stdout else ""
+
+
 def put(root: Path, *names: str) -> None:
     for name in names:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
@@ -171,8 +178,107 @@ class GuardTests(unittest.TestCase):
             self.assertEqual(guard(root, "tester", "Write", file_path=str(root / "src" / "a.ts")), "deny")
 
 
+class CopyTests(unittest.TestCase):
+    """A copy, a move or an archive of a folder takes the hidden files in it along."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = make_project(self.tmp.name, layout={"tests": ["**/test_*.py"], "code": ["shop/**"]})
+        put(self.root, "shop/cart.py", "shop/test_cart.py", "docs/a.md", "new.py", "a.tar")
+
+    def test_AC14_a_copied_or_archived_folder_with_a_hidden_file(self):
+        for role, hidden, commands in (
+                ("coder", "shop/test_cart.py", (
+                    "cp -r shop /tmp/out", "cp -a shop /tmp/out", "cp -rt /tmp/out shop", "cp -r . /tmp/out", "cp -r sh* /tmp/out",
+                    "cd shop && cp -r . /tmp/out", "rsync -a shop /tmp/out", "tar cf - shop", "tar -czf /tmp/x.tgz shop", "zip -r /tmp/x.zip shop",
+                    "mv shop /tmp/out")),
+                ("tester", "shop/cart.py", ("cp -r . /tmp/out", "cp -r sh* /tmp/out"))):
+            for command in commands:
+                with self.subTest(command, role=role):
+                    self.assertIn(hidden, refusal(self.root, role, "Bash", command=command))
+
+    def test_AC15_the_same_in_powershell(self):
+        for command in ("Copy-Item shop C:/out -Recurse", "Copy-Item -Recurse -Destination C:/out -Path shop",
+                        "Compress-Archive -Path shop -DestinationPath C:/x.zip", "Move-Item shop C:/out", "robocopy shop C:/out /E", "xcopy shop C:/out /S"):
+            with self.subTest(command):
+                self.assertIn("shop/test_cart.py", refusal(self.root, "coder", "PowerShell", command=command))
+
+    def test_AC16_a_copy_without_a_hidden_file_is_allowed(self):
+        for command in ("cp shop/cart.py /tmp/x", "cp -r docs /tmp/out", "cp new.py shop/", "cp -t shop new.py", "tar xf a.tar -C shop"):
+            with self.subTest(command):
+                self.assertEqual(refusal(self.root, "coder", "Bash", command=command), "")
+
+    def verdicts(self, tool, *cases, root=None):
+        """Each case: the command of the coder, and whether it is refused with the name of the hidden file."""
+        wrong = []
+        for command, refused in cases:
+            reason = refusal(root or self.root, "coder", tool, command=command)
+            if ("shop/test_cart.py" not in reason) if refused else reason:
+                wrong.append((command, reason))
+        self.assertEqual(wrong, [])
+
+    def test_AC14_a_list_in_braces(self):
+        self.verdicts("Bash", ("cp -r {shop,docs} /tmp/out", True), ("tar cf - {docs,shop}", True), ("cat shop/{cart,test_cart}.py", True),
+                      ("cp -r {docs,new.py} /tmp/out", False))
+
+    def test_AC16_the_text_of_a_heredoc_is_no_list_in_braces(self):
+        rows = ",".join('{"id":%d,"name":"n%d"}' % (i, i) for i in range(40))
+        cases = [(f"cat > data.json <<{mark}\n[{rows}]\nEOF", False) for mark in ("\\EOF", "'EOF'", '"EOF"', "EOF", "-\\EOF")]
+        self.verdicts("Bash", *cases, ("cat <<\\EOF\ntext\nEOF\ncp -r shop /tmp/out", True))
+
+    def test_AC16_a_word_that_is_too_long_for_a_file_name(self):
+        name = "a" * 300                                         # Linux raises an error where it looks for such a file
+        self.verdicts("Bash", (f"echo {name}", False), (f"touch {name}", False), (f"cp new.py {name}", False), (f"cp {name} docs", False),
+                      (f"git rm {name}", False), (f"echo {name}; cp -r shop /tmp/out", True))
+
+    def test_AC14_braces_that_take_too_long_to_check_are_refused(self):
+        def names(n):
+            return "{" + ",".join(f"f{i}" for i in range(n)) + "}"
+
+        for command in (f"touch {names(1900)}", f"touch {names(300)} {names(300)}", "touch " + "{" * 5000, "touch " + " ".join(["{" * 300] * 3)):
+            self.assertIn("in braces", refusal(self.root, "coder", "Bash", command=command), command[:40])
+        many = " ".join(f"f{i}" for i in range(600))
+        quoted = "echo '" + "{a,b}" * 600 + "'"
+        self.verdicts("Bash", (f"touch {names(100)}", False), (f"touch {many}", False), (quoted, False))
+
+    def test_AC14_the_folder_around_the_project(self):
+        inner = self.root / "around" / "project"
+        inner.mkdir(parents=True)
+        make_project(str(inner), layout={"tests": ["**/test_*.py"], "code": ["shop/**"]})
+        put(inner, "shop/cart.py", "shop/test_cart.py")
+        self.verdicts("Bash", ("cp -r .. /tmp/out", True), root=inner)          # inside another project
+        self.verdicts("Bash", ("cp -r .. /tmp/out", True))                      # around it is no project
+
+    def test_AC14_AC16_a_cd_in_brackets_ends_with_them(self):
+        self.verdicts("Bash", ("(cd docs && ls); cp -r shop /tmp/out", True), ("(cd shop && ls); cp -r docs /tmp/out", False))
+
+    def test_AC15_backslashes_and_another_name(self):
+        self.verdicts("PowerShell", ("Copy-Item .\\shop C:\\out -Recurse", True), ("Rename-Item shop lib", True), ("ren shop lib", True),
+                      ("Rename-Item -NewName lib shop", True), ("Copy-Item `\n  shop C:/out -Recurse", True))
+
+    def test_AC17_the_three_agents_have_the_same_tools(self):
+        lines = {}
+        for name in ("test-writer", "coder", "reviewer"):
+            text = (HERE.parent / "templates" / "agents" / f"tracespec-{name}.md").read_text(encoding="utf-8")
+            [lines[name]] = [line for line in text.splitlines() if line.startswith("tools:")]
+        self.assertEqual(lines["reviewer"], lines["coder"])
+        self.assertEqual(lines["test-writer"], lines["coder"])
+        names = lines["coder"].removeprefix("tools:").replace(",", " ").split()
+        self.assertEqual(sorted(names), ["Bash", "Edit", "Glob", "Grep", "PowerShell", "Read", "Write"])
+
+    def test_AC18_the_reviewer_still_changes_no_file(self):
+        cart = str(self.root / "shop/cart.py")
+        for tool, args in (("Edit", {"file_path": cart, "old_string": "x", "new_string": "y"}), ("Write", {"file_path": cart, "content": "y"}),
+                           ("MultiEdit", {"file_path": cart, "edits": [{"old_string": "x", "new_string": "y"}]}),
+                           ("NotebookEdit", {"notebook_path": cart, "new_source": "y"}), ("Bash", {"command": "echo x > shop/cart.py"})):
+            self.assertEqual(guard(self.root, "reviewer", tool, **args), "deny", tool)
+        for name in ("shop/cart.py", "shop/test_cart.py"):
+            self.assertEqual(guard(self.root, "reviewer", "Read", file_path=str(self.root / name)), "allow", name)
+
+
 class ResultsTests(unittest.TestCase):
-    def test_results_output_and_exit(self):
+    def test_AC52_results_output_and_exit(self):
         with tempfile.TemporaryDirectory() as tmp:
             xml = ('<testsuites><testsuite>'
                    '<testcase classname="t.test_cart" name="test_AC1_ok"/>'
@@ -185,10 +291,13 @@ class ResultsTests(unittest.TestCase):
                                             capture_output=True, text=True)
             p = run()
             self.assertEqual(p.returncode, 1)
-            self.assertIn("PASS  [AC-1] test_cart::test_AC1_ok", p.stdout)
+            self.assertNotRegex(p.stdout, r"(?m)^\s*PASS")
             self.assertIn("FAIL  [AC-2] test_cart::test_AC2_bad -- assert 1 == 2", p.stdout)
+            self.assertIn("2 passed, 1 failed, 0 error, 0 skipped", p.stdout)
             self.assertNotIn("tb", p.stdout.replace("test_AC2_bad", ""))
-            self.assertEqual(run("AC-1").returncode, 0)
+            p = run("AC-1")
+            self.assertEqual(p.returncode, 0)
+            self.assertIn("PASS  [AC-1] test_cart::test_AC1_ok", p.stdout)
             p = run("AC-9")
             self.assertEqual(p.returncode, 1)
             self.assertIn("NO TEST for AC-9", p.stdout)
