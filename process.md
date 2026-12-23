@@ -30,14 +30,14 @@ The tool, too. It logs each coding attempt before it starts (which criteria fail
 
 ## Two kinds of files
 - **For the agents: `.tracespec/`.** Living specs, changes, locks, ledgers and matrices. They are what the agents and the tool work from. Nobody has to review them; the developer's review is the short summary in the chat at the approval.
-- **For people: `docs/features/<change>.md`.** One short overview per change: purpose, design (how it fits, the shape, the data flow, the key decision) and key components. It is written by the coordinator from the code that was built, and `check.py` refuses to close the change if it is missing, empty, a placeholder, or names a component path that does not exist. Nothing in it is generated; rules, criteria, tests and code locations are one `--trace` away.
+- **For people: `docs/features/<change>.md`.** One short overview per change: purpose, design (how it fits, the shape, the data flow, the key decision) and key components. For a small change the tool puts it together from the approved proposal and keeps it up to date until somebody edits it; for a larger one the coordinator writes it from the code that was built. `check.py` refuses to close the change if it is missing, empty, a placeholder, or names a component path that does not exist. Rules, criteria, tests and code locations are one `--trace` away.
 
 ## Why this order
 - **Clarify before the documents:** they must hold nothing that is a guess. Each gap is answered, taken from the repo or the living specs, or written down as an assumption the developer confirms.
 - **Documents before tests:** they say what "right" is. They are what both build agents read. So the tool points out words that two readers can take in two ways, and limits without a criterion at exactly that value, before the approval.
 - **Tests before code, by a different agent:** a test written by the one who writes the code checks that author's reading of the spec. Two agents, each blind to the other's work, can only agree through the documents. A test seen failing for the right reason shows it can fail.
 - **Then test the tests:** a passing test proves something only if it can fail. For Python, `--strength` breaks the code on purpose and shows what no test noticed.
-- **A review by a third:** the builders do not judge their own work, and the reviewer writes its findings down itself, so nobody in between can leave one out. It can read everything and change nothing.
+- **A review by a third:** the builders do not judge their own work, and the reviewer writes its findings down itself, so nobody in between can leave one out. It can read everything and change nothing. Code, a rule or a criterion that changes after the review goes to it again, or the last edits of a change would be the ones nobody looked at.
 - **Deltas against living specs:** a change states only what differs, so a modified rule is visible as a modification, and a removed rule is withdrawn, never silently lost.
 - **A trace store and an audit:** later edits to code, tests or specs outside a change become visible findings that name the rules and criteria to revisit, down to the symbol.
 
@@ -55,7 +55,7 @@ Everything under `.tracespec/` is for the agents. Only the last row is for peopl
 | `.tracespec/changes/<change>/design.md` | coordinator | Existing code facts, decisions (D), interfaces the tests call, affected areas, risks |
 | `.tracespec/changes/<change>/tasks.md` | coordinator, `--task-done` | Checkbox tasks with what each serves and the files it changed |
 | `.tracespec/changes/<change>/build_loop.md`, `review_log.md` | `check.py` | Coding attempts; approvals, amendments, findings with their outcome, skipped checks. The build agents cannot read the review log: it quotes tests and code |
-| **`docs/features/<change>.md`** | coordinator (narrative), `check.py` (facts) | **The developer overview: the one file for people** |
+| **`docs/features/<change>.md`** | `check.py` for a small change, else the coordinator | **The developer overview: the one file for people** |
 
 ## IDs
 Q (question), G (goal), NG (non-goal), FR / NFR (rule), AC (acceptance criterion), D (design decision), R (risk), ASM (assumption), OPEN (open question), T (task), IR (finding of the independent review), ST (a break in the code that no test noticed). FR, NFR, AC and NG are **project-wide counters** (`check.py --next-id`); the others are per change. Numbers are never reused.

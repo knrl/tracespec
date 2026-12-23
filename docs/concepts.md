@@ -41,17 +41,19 @@ run, so a number in a comment does not count and a skipped test does not count.
 
 New and modified criteria need a test that **fails first**, for the right reason (missing behaviour or a missing interface, not a
 typo in the test). A *modified* criterion whose existing test still passes is rejected: that test checks the old behaviour. A removed
-criterion's tests must be deleted.
+criterion's tests must be deleted. A criterion that a later approval adds or changes is checked too; if its test passes at once, the
+code may be there already, so the reviewer is told to look at it first.
 
 ## Two agents, who never see each other's work, and a third who sees both
 
 `tracespec-test-writer` reads the documents and the existing tests, never the code. `tracespec-coder` reads the documents and the
-code, never the tests. A hook (`guard.py`) enforces both, and keeps both from writing the protected paths. Tests run only through
+code, never the tests. A hook (`guard.py`) enforces both, and keeps both from writing the protected paths and from copying a folder with a hidden file in it. Tests run only through
 `results.py`, which prints test names, criterion numbers and pass or fail, never test or code text. So when a test passes, the code
 does what the **documents** say, not what the test's author expected the code to do.
 
 `tracespec-reviewer` comes last, with fresh eyes. It can read everything and change nothing, and it records its findings itself. Each one
 is settled with a reason: *fixed* (the tool refuses that when nothing changed), *not a problem*, or *follow-up*, which only you can decide.
+When code, a rule or a criterion changes after the review, the same reviewer looks at what changed before the change can close.
 
 ## What the tool decides
 
@@ -102,5 +104,6 @@ approval; a changed delta row needs a new version approved again. Archive closes
 ## The developer overview
 
 Everything under `.tracespec/` is for the agents and needs no review. Each change also gets **one** file for people,
-`docs/features/<change>.md`: purpose, design and key components (with real paths, checked), short and with nothing generated.
-It is written from the code that was actually built.
+`docs/features/<change>.md`: purpose, design and key components (with real paths, checked), and short.
+For a change with at most three rules and three decisions the tool puts it together from the approved proposal, and says so on the page. You may
+edit it; until then it follows the documents. For a larger change the agent writes it from the code that was actually built.

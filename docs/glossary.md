@@ -29,4 +29,4 @@
 | **Task (T)** | One checkbox line in `tasks.md`. Ticked only when the criteria it serves pass. |
 | **Tier** | How much process a change gets: *small* (one document) or *standard*. |
 | **Trace** | The graph from external reference through goal, rule, criterion and test, and from task to code symbol. |
-| **Verify** | Checking the strength of the tests, an independent review whose findings are settled one by one, and writing the overview. |
+| **Verify** | Checking the strength of the tests, an independent review whose findings are settled one by one (and another look at what changes afterwards), and the overview. |

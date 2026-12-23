@@ -14,8 +14,9 @@ What to do:
     check.py <project> --go                    do every next step that needs no judgement, and stop at the first one that does (start
                                                here). After any command that writes, --go goes on in the same call
     check.py <project> --next                  only say where the active change stands, and the one next step
-    check.py <project> --new <name> [--tier small|standard] [--title "..."]    start a change: its entry in the state file, and
-                                               the baseline of the tests that exist before it
+    check.py <project> --new <name> [--tier small|standard] [--title "..."] [--context <file>...]    start a change: its entry in the
+                                               state file, and the baseline of the tests that exist before it. --context also prints
+                                               the rules that the files you expect to change have to keep
 
     check.py <project> --quick --note "..."    accept an uncommitted refactor, or a bug fix whose new test fails on the committed
                                                code, without a proposal; refuses everything else
@@ -44,7 +45,8 @@ Commands that write (the tool does the bookkeeping; the agents cannot):
     check.py <project> --skip strength|review|checks --by NAME --words "..."    the developer decides to go on without a check
     check.py <project> --archive               close: merge the deltas into the living specs, lock, move to archive/, print a report
     check.py <project> --reconfirm <capability|ID>... --note "..."   refresh the lock after a refactor (tests must pass)
-    check.py <project> --overview              create the skeleton of the developer overview (docs/features/<change>.md)
+    check.py <project> --overview              the developer overview (docs/features/<change>.md): the page of a small approved change, from
+                                               its proposal, or the skeleton of another one. An edited page is never changed
 
 Reading (the trace store is binary; this is how you ask it):
     check.py <project> --trace <target> [--up|--down|--story] [--depth N] [--limit N] [--json|--mermaid]
@@ -249,18 +251,7 @@ def doc_version(text: str) -> str:
 
 def affected_areas(text: str) -> list[tuple[str, str]]:
     """The 'Affected areas' table: (path, new or changed)."""
-    out, on = [], False
-    for line in text.splitlines():
-        if line.lstrip().startswith("#"):
-            on = "affected areas" in line.lower()
-            continue
-        if on and line.lstrip().startswith("|"):
-            cells = split_cells(line)
-            first = cells[0].strip("*` ")
-            if not first or set(first) <= set("-: ") or first.lower() == "path" or "<<" in first:
-                continue
-            out.append((first.replace("\\", "/"), cells[1] if len(cells) > 1 else ""))
-    return out
+    return [(path, kind) for path, kind, _what in tracing.areas(text)]
 
 
 def affected_paths(text: str) -> list[str]:
@@ -486,8 +477,8 @@ def evaluate(project: Path, layout: dict, problems: list[str], change: str | Non
     fr = sum(1 for r in ch["rows"] if r["op"] != "REMOVED" and r["id"].startswith(("FR-", "NFR-")))
     stats["rules"] = fr
     if feat.get("tier") == "small" and fr > 3:
-        f.add("TIER001", "warning", f"the change touches {fr} rules: it has outgrown the small tier. Switch it to "
-              "standard (tier in the state file) and split the proposal, design and tasks", "developer")
+        f.add("TIER001", "warning", f"the change touches {fr} rules, and the small tier is meant for about 3: it could be split "
+              "into two changes, and it may also stay as it is", "developer")
 
     approved = dict(feat.get("spec") or {})
     if redo_approval:
@@ -540,7 +531,9 @@ def evaluate(project: Path, layout: dict, problems: list[str], change: str | Non
         effective = tracing.effective_spec(caps_after, design_rows_text(ch["text"]))
         other_ac = {i for cap, st in caps.items() if cap not in caps_after for i in st["criteria"]}
         model = tracing.build(effective, ch["tasks_text"], cases, baseline, ops, other_ac, layout["knownFailing"])
-        stats.update(tracing.check(model, gate, bool(tracing.parse_tasks(ch["tasks_text"])), baseline is not None, f.add))
+        ctx["unjudged"] = steps.unjudged(project, name, feat, ch)
+        stats.update(tracing.check(model, gate, bool(tracing.parse_tasks(ch["tasks_text"])), baseline is not None, f.add,
+                                   ctx["unjudged"], "judged" in feat))
         stats["tests"] = len(cases) if cases is not None else None
         ctx["run_info"] = run_info
         ctx["model"] = model
@@ -712,6 +705,10 @@ def cmd_new(project, layout, args) -> int:
     print(f"change {name} started ({tier})")
     if others:
         print(f"still unfinished: {', '.join(others)} (--change NAME works on another one)")
+    targets = rest_after(args, "--context")
+    if targets:                                          # what the files must keep doing: the questions and the documents build on it
+        lines = context.lines(graph.build(project, inflight_graphs(project, layout)), graph.Now(project), targets)[0]
+        print("\n".join(lines[:context.START] + ([f"and {len(lines) - context.START} more"] if len(lines) > context.START else [])))
     return record_baseline(project, layout, state, name)
 
 
@@ -784,6 +781,7 @@ def cmd_task_start(project, layout, args) -> int:
     if not current.has_snapshot(project, key):               # a second attempt adds to what the first one changed
         current.take_snapshot(project, layout, key)
     current.note(project, f"{name}:{tid}:tree", strength.tree_hash(project))
+    current.note(project, f"{name}:{tid}:code", strength.code_hash(project, layout))
     print(f"{tid} started (attempt {n})")
     return 0
 
@@ -856,7 +854,8 @@ def cmd_task_done(project, layout, args) -> int:
 def cmd_review(project, layout, args) -> int:
     """The independent reviewer records what it found, word for word; `--review none` says that it looked and found nothing."""
     texts = [t for t in rest_after(args, "--review") if t.strip()]
-    name, feat = active_change(load_state(project), opt(args, "--change"))
+    state = load_state(project)
+    name, feat = active_change(state, opt(args, "--change"))
     if not texts or not name or not feat or feat.get("phase") == "archived":
         print('--review "<finding>" ["<finding>" ...] | --review none (with an active change)')
         return 2
@@ -865,6 +864,8 @@ def cmd_review(project, layout, args) -> int:
     ids = records.add_findings(log, "IR", ["no findings"] if none else texts, *(["not a problem", "nothing found"] if none else []))
     for i in [] if none else ids:                    # for --settle: which files the finding is about
         current.note(project, f"{name}:{i}", strength.tree_hash(project))
+    feat["reviewed"] = steps.reviewed_now(project, layout, feat, load_change(project, name))      # what changes from here on is reviewed again
+    save_state(project, state)
     print("review recorded: no findings" if none else f"recorded: {', '.join(ids)}")
     return 0
 
@@ -971,6 +972,10 @@ def cmd_archive(project, layout, problems, args) -> int:
     if ir is None and not reviews and "review" not in (ctx["feat"].get("skipped") or {}):
         print("NOT ARCHIVED: no independent review is recorded (--review records it; check.py <project> --next)")
         return 1
+    since = steps.changed_since_review(project, layout, ctx["feat"], ctx["ch"])
+    if since:
+        print(f"NOT ARCHIVED: changed since the last review: {', '.join(since)}. Let the reviewer look at it (check.py <project> --next)")
+        return 1
     if not build_approved(project, layout, ctx["state"], ctx["feat"]):
         print("NOT ARCHIVED: approveBuild is on in .tracespec.json, and nobody approved this build (--approve build)")
         return 1
@@ -1059,11 +1064,18 @@ def cmd_archive(project, layout, problems, args) -> int:
 
 
 def cmd_overview(project, layout, problems, args) -> int:
-    """Create the developer overview of a change if it is missing. It is written by hand and never rewritten by the tool."""
+    """Write the developer overview of a small approved change, or bring it up to date while nobody has edited it. For another change: create
+    the skeleton if there is no page. A page that somebody wrote or edited is never rewritten."""
     name, feat = active_change(load_state(project), opt(args, "--change"))
     if not name or not feat:
         print("no active change: name one with --change NAME, or start one with /tracespec propose")
         return 2
+    if (feat.get("spec") or {}).get("status") == "approved":
+        text = overview.page(project, layout, feat.get("title") or name, load_change(project, name))
+        if text and overview.outdated(project, layout, name, text):
+            overview.write(project, layout, name, text)
+            print(f"wrote {overview_path(project, layout, name).relative_to(project).as_posix()} from the approved proposal; it may be edited")
+            return 0
     path, created = overview.create(project, layout, name, feat.get("title") or name)
     rel = path.relative_to(project).as_posix()
     print(f"created {rel}: now write its three sections (purpose, design, key components), briefly" if created
@@ -1284,15 +1296,24 @@ def _to_propose(project: Path, layout: dict, name: str, feat: dict, has_baseline
         return steps.Step("record the tests that exist before the change", auto=["--baseline"], read="workflows/discover.md", stuck=[
             "the test command in .tracespec.json does not work: correct it with the developer"])
     templates = Path(__file__).resolve().parent.parent / "templates"
-    caps, small = living.load_living(project), feat.get("tier") == "small"
+    caps, small, free, page = living.load_living(project), feat.get("tier") == "small", next_ids(project), ""
+    if small:
+        page = read(templates / "small_proposal.md") or ""
+        for old, new in (("<<change title>>", feat.get("title") or name), ("<<change-name>>", name),
+                         ("AC-<<n>>", f"AC-{free['AC']}"), ("FR-<<n>>", f"FR-{free['FR']}")):
+            page = page.replace(old, new)
     names = ["small_proposal.md"] if small else ["proposal.md", "delta_spec.md", "design.md", "tasks.md"]
     return steps.Step("clarify the request with the developer, then write the documents", [
         "read the code around the request, and ask what neither it nor the request answers (2 or 3 questions per turn)",
+        "always ask what must never happen, and for one or two real examples (this input, this result); each answer is a Q row, word for word",
+        "a usual choice that the project itself shows, with nothing at risk, is not a question but an assumption (ASM-n, open): the approval confirms it",
+        "every rule gets a criterion with real values and an exact result, and one exactly at each limit (\"over 100\": what happens at 100?)",
         f"write .tracespec/changes/{name}/" + ("proposal.md, one document," if small else " (proposal.md, specs/<capability>/spec.md, design.md, tasks.md)")
         + f" from {templates.as_posix()}/: {', '.join(names)}", "check.py <project> --go",
         *steps.brief(["living specs: " + (", ".join(f"{c} ({len(st['rules'])} rules)" for c, st in caps.items()) or "none yet")
                       + (" in .tracespec/specs/<capability>/spec.md" if caps else ""),
-                      "next free IDs: " + ", ".join(f"{k}-{n}" for k, n in next_ids(project).items())])], "workflows/propose.md")
+                      "next free IDs: " + ", ".join(f"{k}-{n}" for k, n in free.items())])], "workflows/propose.md",
+                      page=f"The template, with the name, the title and the numbers filled in:\n\n{page}" if page else "")
 
 
 def _to_approve(name: str, feat: dict, ctx: dict, unclear: list[str]) -> steps.Step:
@@ -1505,11 +1526,8 @@ def cmd_context(project, layout, args) -> int:
     if not targets:
         print("--context <file | file::symbol | file:line | ID>...")
         return 2
-    g, now, found = graph.build(project, inflight_graphs(project, layout)), graph.Now(project), False
-    for target in targets:
-        lines = context.full(g, [i for i in graph.resolve(g, now, target) if i in g.nodes])
-        found = found or bool(lines)
-        print("\n".join(lines) if lines else f"{target}: no rule is linked to it")
+    lines, found = context.lines(graph.build(project, inflight_graphs(project, layout)), graph.Now(project), targets)
+    print("\n".join(lines))
     return 0 if found else 1
 
 
@@ -1625,7 +1643,7 @@ def run(argv: list[str]) -> int:
     project = find_project(argv[0])
     if project is None:
         print(f"{argv[0]}: no {STATE} in this folder or above it (check.py <folder> --init sets one up)")
-        if "--next" in argv:
+        if "--next" in argv or "--new" in argv:
             print("\n".join(steps.Step("set the project up", ["check.py <folder> --init", "confirm the layout with the developer"],
                                        "workflows/discover.md").lines()))
         return 2
@@ -1709,7 +1727,10 @@ def dispatch(project: Path, layout: dict, problems: list[str], args: list[str]) 
     if gate >= 3 and rc == 0:                   # for --next: this gate passed for these files
         current.note(project, f"{ctx['name']}:gate{min(gate, 4)}", steps.evidence(project, ctx["ch"]))
         if gate == 3:                           # the reviewer looks at these first
-            ctx["feat"]["passedBefore"] = [x["message"].split(":")[0] for x in f.items if x["code"] == "TEST006"]
+            feat, judged = ctx["feat"], steps.criteria_hashes(ctx["ch"])
+            early = {i for i in feat.get("passedBefore") or [] if i in judged and i not in ctx["unjudged"]}
+            early |= {x["message"].split(":")[0] for x in f.items if x["code"] == "TEST006"}
+            feat["passedBefore"], feat["judged"] = sorted(early, key=living.id_key), judged
             save_state(project, ctx["state"])
     if "--matrix" in args and ctx and ctx.get("model"):
         print(tracing.matrix(ctx["model"], ctx["feat"].get("title") or ctx["name"],

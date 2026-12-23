@@ -1,6 +1,6 @@
 # discover: set a project up, once
 
-**Used:** before the first change in a project, or when `--next` says the layout is not complete. **Writes:** `.tracespec.json`. **Stops for:** the developer's confirmation of the layout.
+**Used:** before the first change in a project (`--new` says so and writes nothing), or when `--next` says the layout is not complete. **Writes:** `.tracespec.json`. **Stops for:** the developer's confirmation of the layout.
 
 1. **Read the project** (read only): README, `CLAUDE.md`, manifests, CI file, lint and format settings; the folders two levels deep; where the tests live and what they look like (framework, naming, helpers). `git status --short` and the branch: uncommitted changes are not part of the change; offer a feature branch and create it only after a yes.
 2. **Let the tool guess:** `check.py <project root> --init` writes `.tracespec.json` from what the folder looks like (it never overwrites one).

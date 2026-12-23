@@ -20,14 +20,14 @@ Gates: 1 questions, 2 proposal, 3 tests written, 4 build, 5 close. Gates 3, 4 an
 | DELTA010 | A living row this change modifies or removes changed after approval: rebase and approve again | 2 |
 | SPEC016 (warning) | A rule or criterion of the change uses a word that two readers can take in two ways ("quickly", "properly", "as needed"; English only, text in quotes or backticks is exempt) | 2 |
 | SPEC017 (warning) | A rule names a limit ("over 100", "10 or more") and no criterion of it uses exactly that value | 2 |
-| TIER001 (warning) | A small-tier change touches more than 3 rules | 2 |
+| TIER001 (warning) | A small-tier change touches more than 3 rules: it could be split, and it may also stay as it is | 2 |
 | REF001 / REF002 | Only when `layout.refRequired` or `layout.refPattern` is set: every goal has an external reference, and each matches the pattern | 2 |
 | TASK001 / 002 / 003 | Every ADDED or MODIFIED criterion and every D is in a task; a task serves nothing undefined | 3 |
 | TEST001 | Every criterion has a test **in the run** whose name carries its AC number. A mention in a comment, or a skipped test, does not count | 3 |
 | TEST002 | No new test names a criterion that is undefined, and no test one that this change removes | 3 |
 | TEST009 (warning) | Tests from before the change name criteria that no spec defines, for example of another list. They count for nothing, and nothing is to do | 3 |
 | TEST005 | A **new** test (not in the baseline) must name an AC. Existing tests are exempt | 3 |
-| TEST006 (warning) / TEST007 | A new test that already passes: the reviewer looks at it first. **A MODIFIED criterion whose tests still pass is an error** | 3 |
+| TEST006 (warning) / TEST007 | A new test that already passes: the reviewer looks at it first. **A MODIFIED criterion whose tests still pass is an error**. Raised only for criteria that no passed gate 3 has judged in their present wording; once gate 3 has passed for the change it is always TEST006, because the code may be there | 3 |
 | TEST003 / TEST004 / TASK004 | Nothing fails (except `knownFailing`); every criterion passes; every task is ticked | 4 |
 | CHG001 | No changed file outside "Affected areas", uncommitted or committed since the approval (tests, `docs/`, `.tracespec/`, build folders and files already dirty at the baseline are exempt; so are commits that came from the default branch). CHG002 (warning): there is no git, or the commits cannot be seen | 4 |
 | LINK001 (warning) | An ADDED or MODIFIED rule or criterion has no code recorded on its tasks (use `--task-start` and `--task-done`) | 4 |
@@ -35,6 +35,8 @@ Gates: 1 questions, 2 proposal, 3 tests written, 4 build, 5 close. Gates 3, 4 an
 | STRENGTH002 (warning) | Nobody ran `--strength` for the code and tests as they are now | 5 |
 | STRENGTH001 (warning) | A deliberate break in the code that no linked test noticed. For a change it becomes a row ST-n in the review log, and the archive waits until it is settled | `--strength` |
 | DRIFT-SPEC / DRIFT-CODE / DRIFT-TEST / UNCOVERED | The living specs, the linked code symbols and tests, against the baseline | `--audit` |
+
+`results.py <project> [AC-n ...]` is how the agents run the tests. With criteria it runs only their tests, where the runner can select them; when the last complete run with the same test command took less than 20 seconds, it runs everything, and that counts as a complete run. It names each test of the criteria, and of the others at most 10 that fail. A test in `knownFailing` is counted, not named: a run without criteria can end with "1 failed" and exit 1 without naming a test.
 
 There are no matrix files. `check.py --matrix` prints the change's matrix, `--export FILE [--living]` writes Markdown on request.
 
@@ -68,9 +70,9 @@ The tools keep it. You edit only `layout`, `checks` and `approveBuild`, together
 
 - **`layout`**: globs use `*` (inside a folder) and `**` (across folders); a plain folder name means everything below it. `tests` is hidden from the coder and the only place the test writer writes; `code` is hidden from the test writer; a path in both counts as a test; neither agent writes `protected`. `testCmd` runs the whole suite and writes JUnit XML to `junit` (a file or a glob). `knownFailing` holds the exact names of tests that failed before, as `--baseline` prints them; they are ignored everywhere, and never count as a passing test.
 - **`checks`**: commands the tool runs in the project folder after the last task (`--checks`; exit 0 passes): a string goes through the shell, a list starts the program directly. **`approveBuild`**: `true` keeps a change open until somebody approved exactly the code that was built (`--approve build`).
-- **`changes`**: `--new` adds an entry. `phase` is `propose`, `apply` (after the approval) or `archived`. `--approve change` fills `spec`: version, who and when, `fingerprint`, `tasks` (a hash of the task lines in tasks.md), `rows` (hashes of the delta rows) and `baseRows` (hashes of the living rows it modifies or removes). `startCommit` is the commit of the first approval, where the scope check starts; `archivedSince` lists changes archived since. An archived change shrinks to a stub; its approval record stays in the archived `review_log.md` and in the ledger.
+- **`changes`**: `--new` adds an entry. `phase` is `propose`, `apply` (after the approval) or `archived`. `--approve change` fills `spec`: version, who and when, `fingerprint`, `tasks` (a hash of the task lines in tasks.md), `rows` (hashes of the delta rows) and `baseRows` (hashes of the living rows it modifies or removes). `startCommit` is the commit of the first approval, where the scope check starts; `archivedSince` lists changes archived since. `judged` holds each added or changed criterion that a passed gate 3 has judged, with the hash of its row; `passedBefore` the ones whose tests passed already then. `reviewed` holds what the last review saw: the hash of each code and test file of the change, and of each rule and criterion row; when code or a row differs, the next review is due. A change that 0.3.0 started has no `judged` and no `reviewed` until its next gate 3 or review, and nothing is asked for a second time. An archived change shrinks to a stub; its approval record stays in the archived `review_log.md` and in the ledger.
 - The names of the tests that existed before a change are in `.tracespec/changes/<change>/baseline.json`, which is removed at archive.
-- Which gates passed, and for which files, is in the local cache. When it is lost, `--go` runs the check again.
+- Which gates passed, and for which files, is in the local cache. When it is lost, `--go` runs the check again. The hash of an overview that the tool wrote is there too: without it, the page counts as edited and is never changed.
 
 ## Living specs, the trace store and the ledger
 

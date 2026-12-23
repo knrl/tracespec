@@ -6,8 +6,8 @@ Change: <<change-name>>
 Tier: small (one document: request, questions, delta, design and tasks)
 Ref: <<optional: a ticket, issue or URL; leave the line out if the team has no tracker>>
 
-> For a change of about 3 rules or fewer, about 3 files, one capability. If it grows past 3 rules the check warns:
-> switch the change to the standard tier. Every FR, NFR and D names its source. IDs are never renumbered.
+> For a change of about 3 rules or fewer, about 3 files, one capability. With more than 3 rules the check says that
+> it could be split; it may also stay as it is. Every FR, NFR and D names its source. IDs are never renumbered.
 > Write a pipe inside a table cell as `\|`; a bare one starts a new column and is refused. Leave out the parts of the delta you do not need.
 > The tests and the code are written from this file by two separate agents who never see each other's work.
 

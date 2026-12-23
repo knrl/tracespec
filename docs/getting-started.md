@@ -66,7 +66,8 @@ serves pass and nothing else broke. You can leave: a new session goes on where t
 `check.py . --next` shows where it stands at any time.
 
 **6. Verify and archive.** The tool breaks the new code on purpose to see whether the tests notice, and a third agent, which can read
-everything and change nothing, reviews the work against the documents. Every finding is settled or, if you say so, put off. Then the tool
+everything and change nothing, reviews the work against the documents. Every finding is settled or, if you say so, put off, and code that
+changes after the review is reviewed again. Then the tool
 merges the delta into the living spec, writes the trace baseline and a ledger line, and moves the change to the archive. You get one closing report and one file worth
 reading: `docs/features/<change>.md`.
 

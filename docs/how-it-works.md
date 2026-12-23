@@ -32,7 +32,7 @@ flowchart TB
 
     subgraph CLOSE["4 - Verify and archive"]
         direction LR
-        REV["break the code: do tests notice?<br/>+ independent review: settle findings<br/>+ one developer overview"] --> ARCH["deltas merge into<br/>the living specs"]
+        REV["break the code: do tests notice?<br/>+ independent review: settle findings,<br/>review again what changed since<br/>+ one developer overview"] --> ARCH["deltas merge into<br/>the living specs"]
     end
     G5{{"CHECKER gate 5<br/>full suite green,<br/>chain unbroken"}}
 

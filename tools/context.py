@@ -23,6 +23,7 @@ import symbols  # noqa: E402
 from common import find_project, specs_dir  # noqa: E402
 
 BRIEF, FULL = 10, 14           # lines at most: for a file that is read, for a symbol that is edited
+START = 40                     # lines at most when a change starts (`--new --context`)
 
 
 def _cut(text: str, n: int = 150) -> str:
@@ -65,6 +66,16 @@ def full(g: graph.Graph, nodes: list[str]) -> list[str]:
         if lines:
             blocks.setdefault("\n".join(lines), []).append(node)
     return [line for text, who in blocks.items() for line in [", ".join(who), *text.split("\n")]]
+
+
+def lines(g: graph.Graph, now: graph.Now, targets: list[str]) -> tuple[list[str], bool]:
+    """What `--context` prints for its targets, one line for each that no rule is linked to, and whether a rule is linked to any."""
+    out, found = [], False
+    for target in targets:
+        linked = full(g, [i for i in graph.resolve(g, now, target) if i in g.nodes])
+        found = found or bool(linked)
+        out += linked or [f"{target}: no rule is linked to it"]
+    return out, found
 
 
 def brief(g: graph.Graph, node: str) -> str:

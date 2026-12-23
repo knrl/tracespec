@@ -23,6 +23,9 @@ logger package.
 **A build agent's search is refused.** The search would read a file that is hidden from it, and the message names the file. The agent can
 search a folder without such files, or leave them out by name (`glob="!*.test.ts"`). This is by design.
 
+**`The command would take ... along`.** A build agent wanted to copy, move or archive a folder that holds a file hidden from it. The copy could
+be read. It can take the files it may see by name, or a folder without hidden files.
+
 **`--go` prints `STOPPED`.** A step it can do itself did not pass, and doing it again would change nothing. The reason is in the lines above
 it, what to do is below it.
 
@@ -41,7 +44,9 @@ it, what to do is below it.
 | `DELTA010` | Another change was archived and touched a row you modify or remove | Read the new living row, rebase your delta on it, approve again |
 | `CHG001` | A file changed since the approval, committed or not, is outside "Affected areas" | Revert it, or add the path to `design.md` (an amendment if no rule changes). If you work on the default branch itself, commits you pulled count too: use a branch per change |
 | `CHG002` naming the commits | An older version approved the change, or its first commit is not in this clone | Compare the committed files with "Affected areas" yourself |
-| `OVERVIEW00x` | The developer overview is missing or incomplete | `check.py --overview`, then write the narrative sections; every path in the components table must exist |
+| `OVERVIEW00x` | The developer overview is missing or incomplete | `check.py --overview` writes the page of a small change, or the skeleton of a larger one: then write its sections. Every path in the components table must exist |
+| `NOT ARCHIVED: changed since the last review` | Code, a rule or a criterion changed after the review; the message names it | `check.py --go` prints the brief for the next review. The developer can also skip it: `--skip review` |
+| `results.py` counts a failed test but names none | The test is in `layout.knownFailing` | Nothing, or repair the test and take it off the list |
 
 Every finding prints its code and a message that says what to fix. `--approve` and `--archive` refuse on any error and write nothing.
 

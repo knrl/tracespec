@@ -18,7 +18,7 @@ looks for the rest. Read both instead of skimming them.
 finds that nobody decided.
 
 **Keep changes small.** One behaviour per change. A small-tier change that touches more than three rules gets a `TIER001` warning:
-split it, or move it to the standard tier. Small changes also make later drift findings precise, because each finding points at a
+split it when its rules have little to do with each other, or leave it as it is. Small changes also make later drift findings precise, because each finding points at a
 few rules instead of a dozen.
 
 **Say what is out of scope.** A non-goal (`NG-n`) costs one line and stops an agent from building the thing someone might expect.
@@ -68,7 +68,10 @@ through the written criteria. If you write both sides yourself, you lose that ch
 
 ## Keeping the human file useful
 
-**Write the overview design first, and short.** About 30 lines: purpose, design, key components. Put the key decision and the
+**Read the page that the tool wrote.** For a small change the overview comes from the approved proposal, so it is as good as the goal and the
+reasons of the decisions in it. Edit it where it says too little; from then on the tool leaves it alone.
+
+**For a larger change, write the overview design first, and short.** About 30 lines: purpose, design, key components. Put the key decision and the
 alternative that was rejected in the design section, because that is what a reviewer cannot recover from the code. Leave out
 anything `--trace` already answers.
 

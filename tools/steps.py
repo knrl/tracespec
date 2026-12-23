@@ -8,27 +8,33 @@ every other step is for an agent, the coordinator or the developer, and says exa
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import current
+import ledger
 import links
 import living
+import overview
 import records
 import store
 import strength
 import tracing
-from common import fingerprint_text, overview_path, specs_dir
+from common import classify, fingerprint_text, overview_path, specs_dir
 from records import MAX_ATTEMPTS
 
 SKIPPABLE = ("strength", "review", "checks")
+MAX_FILES = 12              # so many files a brief names
 
 
 class Step:
     """One next step: what to do, the commands or actions in order, and the part of a workflow that explains it.
-    auto: the command that does the whole step, when it needs no judgement. stuck: what to do when that command fails."""
+    auto: the command that does the whole step, when it needs no judgement. stuck: what to do when that command fails. page: a document to
+    copy, printed at the end as it is."""
 
-    def __init__(self, title: str, do: list[str] | None = None, read: str = "", auto: list[str] | None = None, stuck: list[str] | None = None) -> None:
-        self.title, self.do, self.read, self.auto, self.stuck = title, do or [], read, auto, stuck or []
+    def __init__(self, title: str, do: list[str] | None = None, read: str = "", auto: list[str] | None = None, stuck: list[str] | None = None,
+                 page: str = "") -> None:
+        self.title, self.do, self.read, self.auto, self.stuck, self.page = title, do or [], read, auto, stuck or [], page
 
     def lines(self) -> list[str]:
         do = self.do or ["check.py <project> --go (it runs " + " ".join(self.auto or []) + ", and goes on)"]
@@ -40,7 +46,7 @@ class Step:
             else:
                 n += 1
                 out.append(f"  {n}. {d}")
-        return out + ([f"  how: {self.read}"] if self.read else [])
+        return out + ([f"  how: {self.read}"] if self.read else []) + self.page.splitlines()
 
 
 def brief(lines: list[str]) -> list[str]:
@@ -52,6 +58,59 @@ def brief(lines: list[str]) -> list[str]:
 def evidence(project: Path, ch: dict) -> str:
     """Identifies the code, the tests and the documents a passed gate belongs to."""
     return strength.tree_hash(project) + "/" + fingerprint_text(ch["text"] + tracing.task_lines(ch["tasks"]))
+
+
+def criteria_hashes(ch: dict) -> dict[str, str]:
+    """The added and changed criteria -> the hash of their row."""
+    return {r["id"]: living.row_hash(r["cells"]) for r in ch["rows"] if r["op"] != "REMOVED" and r["id"].startswith("AC-")}
+
+
+def unjudged(project: Path, name: str, feat: dict, ch: dict) -> list[str]:
+    """The added and changed criteria that no passed gate 3 has judged in their present wording. A change that 0.3.0 took through gate 3 has
+    no record of them: there all count as judged."""
+    judged = feat.get("judged")
+    if judged is None:
+        built = any(t["done"] and any(i.startswith("AC-") for i in t["serves"]) for t in tracing.parse_tasks(ch["tasks_text"]).values())
+        if built or current.noted(project, f"{name}:gate3") is not None:
+            return []
+    return [i for i, h in criteria_hashes(ch).items() if (judged or {}).get(i) != h]
+
+
+def reviewed_now(project: Path, layout: dict, feat: dict, ch: dict) -> dict[str, dict[str, str]]:
+    """What a review sees: the code and test files of the change, and its rules and criteria, each with its hash."""
+    recorded = [f for t in tracing.parse_tasks(ch["tasks_text"]).values() for f in t["files"]]
+    return {"files": ledger.code_of_change(project, layout, feat, recorded),
+            "rows": {r["id"]: living.row_hash(r["cells"]) for r in ch["rows"] if not r["id"].startswith("NG-")}}
+
+
+def changed_since_review(project: Path, layout: dict, feat: dict, ch: dict) -> list[str]:
+    """The files, then the rules and criteria, that differ from what the last review saw. Nothing when only tests differ, when the developer
+    skipped the review, or when the last review is one of 0.3.0, which did not record what it saw."""
+    was = feat.get("reviewed")
+    if was is None or "review" in (feat.get("skipped") or {}):
+        return []
+    now, on_disk = reviewed_now(project, layout, feat, ch), current.current_files(project)
+    # a file that git does not report any more, for example after a merge, is still compared
+    files = sorted({f for f, h in was["files"].items() if on_disk.get(f, "") != h} | (now["files"].keys() - was["files"].keys()))
+    rows = sorted((i for i in was["rows"].keys() | now["rows"].keys() if was["rows"].get(i) != now["rows"].get(i)), key=living.id_key)
+    return files + rows if rows or any(classify(f, layout) == "code" for f in files) else []
+
+
+def what_changed(project: Path, layout: dict, feat: dict, ch: dict) -> list[str]:
+    """For the reviewer: one git command that shows the change, and the new files it does not show. Nothing without a commit to start from."""
+    found = ledger.since_start(project, feat.get("startCommit"))
+    if found is None:
+        return []
+    try:
+        dirty = set(json.loads((ch["dir"] / "baseline.json").read_text(encoding="utf-8")).get("dirty") or [])
+    except (OSError, ValueError):
+        dirty = set()
+    changed = [f for f in found[0] if classify(f, layout) != "protected"]
+    # a file next to the project's own that lay there before the change says nothing about it
+    new = [f for f in found[1] if classify(f, layout) in ("code", "test") or classify(f, layout) == "other" and f not in dirty]
+    # the reviewer's guard takes a word such as `commit` after a space for a command
+    paths = " ".join("./" + re.sub(r"[^A-Za-z0-9_./-]+", "*", f) for f in changed) if 0 < len(changed) <= MAX_FILES else '. ":(exclude).tracespec*"'
+    return [f'What changed: git -C "{project.as_posix()}" diff {feat["startCommit"]} -- {paths}'] + [f"New files, not in it: {', '.join(new)}"] * bool(new)
 
 
 def documents(project: Path, ch: dict) -> str:
@@ -105,8 +164,32 @@ class Situation:
     def noted(self, key: str) -> str | None:
         return current.noted(self.project, f"{self.name}:{key}")
 
-    def hand_over(self, *lines: str) -> list[str]:
-        return brief([f"Project: {self.project.as_posix()}", f"Change: {self.name}", *lines, f"Read: {documents(self.project, self.ch)}"])
+    def hand_over(self, *lines: str, files: list[str] | None = None) -> list[str]:
+        """The brief for an agent. files: what it opens besides the documents, never one that it must not see."""
+        files = files or []
+        more = [f"and {len(files) - MAX_FILES} more"] if len(files) > MAX_FILES else []
+        return brief([f"Project: {self.project.as_posix()}", f"Change: {self.name}", *lines,
+                      f"Read, all in one message: {', '.join([documents(self.project, self.ch), *files[:MAX_FILES], *more])}"])
+
+    def code_files(self) -> list[str]:
+        """The code files that 'Affected areas' names and that exist."""
+        paths = dict.fromkeys(path for path, _kind, _what in tracing.areas(self.ch["text"]))
+        return [p for p in paths if classify(p, self.layout) == "code" and (self.project / p).is_file()]
+
+    def test_files(self) -> list[str]:
+        """The test files with tests of the changed and removed criteria, or else those with tests of the same capabilities."""
+        changed = {i for i, op in self.ops.items() if i.startswith("AC-") and op != "ADDED"}
+        caps, mine = living.load_living(self.project), {r["cap"] for r in self.ch["rows"]}
+        return links.files_with_tests(self.project, self.layout, changed) or links.files_with_tests(
+            self.project, self.layout, {i for c, st in caps.items() if c in mine for i in st["criteria"]})
+
+    def reviewed_files(self) -> list[str]:
+        """The changed code, and the tests of the criteria."""
+        recorded = {f for t in tracing.parse_tasks(self.ch["tasks_text"]).values() for f in t["files"]}
+        if ledger.head_commit(self.project) is not None:                      # without git only the tasks know what changed
+            recorded |= ledger.code_of_change(self.project, self.layout, self.feat, []).keys()
+        code = sorted(f for f in recorded if classify(f, self.layout) == "code" and (self.project / f).is_file())
+        return code + links.files_with_tests(self.project, self.layout, set(criteria_hashes(self.ch)))
 
 
 def after_approval(s: Situation) -> Step:
@@ -126,9 +209,10 @@ def after_approval(s: Situation) -> Step:
         work = [f"write new tests for {', '.join(missing)}"] * bool(missing) \
             + [f"change the tests of {', '.join(same)} to the new behaviour"] * bool(same) + [f"delete the tests of {', '.join(left)}"] * bool(left)
         return Step("the tests: " + "; ".join(work), [
-            "start the agent tracespec-test-writer with exactly this, and nothing about the code:", *s.hand_over("Your work: " + "; ".join(work)),
+            "start the agent tracespec-test-writer with exactly this, and nothing about the code:", *s.hand_over("Your work: " + "; ".join(work), files=s.test_files()),
             "check.py <project> --go"], "workflows/apply.md, Tests")
-    if not started and s.noted("gate3") is None:
+    # also after a second approval, and while a task is open; once for a change that adds and changes no criterion
+    if unjudged(s.project, s.name, s.feat, s.ch) or not started and "judged" not in s.feat and s.noted("gate3") is None:
         return Step("check the tests before any code is written", auto=["--gate", "3"], read="workflows/apply.md, Tests", stuck=[
             "a finding about a test goes back to tracespec-test-writer, as it is printed; one about a document: workflows/update.md"])
     todo = [t for t in tasks if not tasks[t]["done"]]
@@ -149,15 +233,17 @@ def _task(s: Situation, tid: str, task: dict) -> Step:
     if tries and records.is_open(tries[-1]):
         if seen is None or not current.has_snapshot(s.project, f"{s.name}/{tid}"):       # the cache is gone, or another computer
             return Step(title, auto=["--task-start", tid])
-        if seen != tree:
+        code = s.noted(f"{tid}:code")                                                   # none: 0.3.0 started the attempt
+        if strength.code_hash(s.project, s.layout) != code if code is not None else seen != tree:
             return done
         n, before = len(tries), tries[-1][1]
         idea = [f"This attempt: {tries[-1][2]}"] if tries[-1][2] else []
-        known = n > 1 or any(t != tid and records.attempts(s.ch["dir"] / "build_loop.md", t) for t in tracing.parse_tasks(s.ch["tasks_text"]))
+        later = any(t != tid and records.attempts(s.ch["dir"] / "build_loop.md", t) for t in tracing.parse_tasks(s.ch["tasks_text"]))
         return Step(f"{title}: attempt {n} of {max(n, MAX_ATTEMPTS)}", [
             ("send the tracespec-coder that built the task before (it knows the documents and the code already; start a new one only when it is "
-             "gone)" if known else "start the agent tracespec-coder with") + " exactly this, and nothing about how a test checks something:",
-            *s.hand_over(f"Task: {tid} {task['text']}", f"Criteria before this attempt: {before}", *idea), "check.py <project> --go",
+             "gone)" if later or n > 1 else "start the agent tracespec-coder with") + " exactly this, and nothing about how a test checks something:",
+            *s.hand_over(f"Task: {tid} {task['text']}", f"Criteria before this attempt: {before}", *idea, files=[] if later else s.code_files()),
+            "check.py <project> --go",
             f"(only when nothing is left to build in {tid}: check.py <project> --task-done {tid} --go)"], "workflows/apply.md, Code")
     if tries and seen is not None and seen != tree:                                     # for example, a wrong test was corrected
         return done
@@ -193,20 +279,22 @@ def _verify(s: Situation, tasks: dict[str, dict]) -> Step:
     unsettled = [f for f in found if f["open"]]
     if unsettled and not any(f["id"].startswith("IR-") for f in unsettled):
         return _settle(unsettled, "no test notices when this code breaks", "workflows/verify.md, Test strength")
-    if not overview_path(s.project, s.layout, s.name).is_file():
-        return Step("start the developer overview", auto=["--overview"])
     rel = overview_path(s.project, s.layout, s.name).relative_to(s.project).as_posix()
+    page = overview.page(s.project, s.layout, s.feat.get("title") or s.name, s.ch)
+    if page and overview.outdated(s.project, s.layout, s.name, page):
+        return Step("the developer overview, from the approved proposal", auto=["--overview"])
+    if not page and overview.untouched(s.project, s.layout, s.name):         # it cannot follow the documents any more
+        s.overview_gaps = [f"the tool wrote {rel} for a smaller version of the change: write it anew"]
     if not any(f["id"].startswith("IR-") for f in found) and "review" not in s.skipped:
-        early = s.feat.get("passedBefore") or []
-        files = sorted({f for t in tasks.values() for f in t["files"]})
-        return Step("the independent review", [
-            "start the agent tracespec-reviewer with exactly this, not your own summary (it records its findings itself):",
-            *s.hand_over(f"Code of the change: {', '.join(files) or 'see git status'}",
-                         *([f"Look at these first, their tests passed before the code was written: {', '.join(early)}"] if early else [])),
-            *([f"while it works, write {rel}: its three sections, from the code that was built"] if s.overview_gaps else []),
-            "check.py <project> --go"], "workflows/verify.md, Review and Overview")
+        return _review(s, tasks, rel, "the independent review", "start the agent tracespec-reviewer")
     if unsettled:
         return _settle(unsettled, "found by the independent review", "workflows/verify.md, Review")
+    since = changed_since_review(s.project, s.layout, s.feat, s.ch)
+    if since:
+        fixed = [f["id"] for f in found if f["id"].startswith("IR-") and f["outcome"].lower().startswith("fixed")]
+        return _review(s, tasks, rel, "the independent review of what changed since the last one",
+                       "send the tracespec-reviewer that reviewed before (start a new one only when it is gone)",
+                       [f"Changed since your review: {', '.join(since)}"] + [f"Settled as fixed: {', '.join(fixed)}"] * bool(fixed))
     if s.overview_gaps:
         return Step(f"write the developer overview {rel}", ["its three sections, from the code that was built", *s.overview_gaps[:4], "check.py <project> --go"],
                     "workflows/verify.md, Overview")
@@ -215,6 +303,20 @@ def _verify(s: Situation, tasks: dict[str, dict]) -> Step:
             f"say in a few lines what was built, point to {rel}, and ask one question: approve the build?",
             'check.py <project> --approve build --by "<name>" --words "<their exact words>" --go'], "workflows/archive.md")
     return Step("everything is in place: close the change", auto=["--archive"], read="workflows/archive.md")
+
+
+def _review(s: Situation, tasks: dict[str, dict], rel: str, title: str, who: str, news: list[str] | None = None) -> Step:
+    """The first review, or the next one. rel: the developer overview; news: what is different since the last review."""
+    early = s.feat.get("passedBefore") or []
+    files = sorted({f for t in tasks.values() for f in t["files"]})
+    return Step(title, [
+        f"{who} with exactly this, not your own summary (it records its findings itself):",
+        *s.hand_over(f"Code of the change: {', '.join(files) or 'see git status'}",
+                     *([f"Look at these first, their tests passed before the code was written: {', '.join(early)}"] if early else []), *(news or []),
+                     *what_changed(s.project, s.layout, s.feat, s.ch), files=s.reviewed_files()),
+        *([f"while it works, write {rel}: its three sections, from the code that was built (## Purpose, ## Design, and ## Key components with the "
+           "columns Component | Path | Responsibility)"] if s.overview_gaps else []),
+        "check.py <project> --go"], "workflows/verify.md, Review and Overview")
 
 
 def _settle(found: list[dict], what: str, read: str) -> Step:

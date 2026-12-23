@@ -1081,6 +1081,27 @@ class SmallTierTests(unittest.TestCase):
             env.save()
             self.assertEqual(env.codes(2).get("TIER001"), "warning")
 
+    def test_AC35_more_than_three_rules_could_be_split(self):
+        for rules in (3, 4):
+            with self.subTest(rules=rules), tempfile.TemporaryDirectory() as tmp:
+                env = Env(tmp)
+                text = SMALL
+                for row, more in (("| FR-1 | Total is the sum of items | Q-1 |\n", "| FR-{n} | rule {n} | Q-1 |\n"),
+                                  ("| AC-1 | FR-1 | total([1,2]) is 3 | Q-1 |\n", "| AC-{n} | FR-{n} | x | Q-1 |\n")):
+                    text = text.replace(row, row + "".join(more.format(n=n) for n in range(2, rules + 1)))
+                d = env.root / ".tracespec" / "changes" / "small-one"
+                d.mkdir(parents=True)
+                (d / "proposal.md").write_text(text)
+                env.state["changes"]["small-one"] = {"tier": "small", "phase": "propose", "spec": {"status": "draft"}}
+                env.state["activeChange"] = "small-one"
+                env.save()
+                lines = [line for line in env.run("--gate", "2")[1].splitlines() if "TIER001" in line]
+                self.assertEqual(len(lines), 1 if rules == 4 else 0, lines)
+                for line in lines:
+                    self.assertTrue(line.startswith("TIER001 warning"), line)
+                    self.assertIn("split", line)
+                    self.assertNotIn("state file", line)
+
 
 if __name__ == "__main__":
     unittest.main()

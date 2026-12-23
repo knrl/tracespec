@@ -132,6 +132,12 @@ def test_links(project: Path, layout: dict, ac_ids: set[str], syms: dict, files:
     return nodes, edges
 
 
+def files_with_tests(project: Path, layout: dict, ac_ids: set[str]) -> list[str]:
+    """The test files with tests of these criteria."""
+    _nodes, edges = test_links(project, layout, ac_ids, current.current_symbols(project), current.current_files(project))
+    return sorted({t.split("::")[0] for t, _ac, _kind in edges})
+
+
 # ---- one change --------------------------------------------------------------------------------------------
 
 def started_with_old(ch: dict) -> bool:

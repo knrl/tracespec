@@ -57,7 +57,7 @@ The tool does the bookkeeping; the build agents cannot write these.
 
 | Command | Purpose |
 |---|---|
-| `--new NAME [--tier small\|standard] [--title "..."]` | Start a change: its entry in `.tracespec.json`, its folder, and the baseline |
+| `--new NAME [--tier small\|standard] [--title "..."] [--context FILE...]` | Start a change: its entry in `.tracespec.json`, its folder, and the baseline. With `--context` it also prints the rules and criteria linked to the files you expect to change (at most 40 lines). With `--go` it goes on to the documents: for the small tier it prints the template with the name, the title and the next free numbers filled in. Without a `.tracespec.json` it writes nothing and says how to set the project up. |
 | `--baseline` | Run the suite and record the existing tests and uncommitted files (`--new` does it too). It warns when the list may be incomplete, and records nothing when a file that cannot be loaded stopped the whole run |
 | `--approve change --by NAME --words "..."` | Record the developer's approval of the proposal, and the commit the scope check starts from. Refuses on any error. |
 | `--approve build --by NAME --words "..."` | Record a build approval (needed only with [`approveBuild`](customization.md)) |
@@ -65,12 +65,12 @@ The tool does the bookkeeping; the build agents cannot write these.
 | `--task-start T-n [--note "..."] [--by NAME]` | Log a coding attempt in `build_loop.md` and note every symbol. A second or third attempt needs `--note`: what it does differently. A fourth needs `--by`: the developer who allowed it. |
 | `--task-done T-n` | Tick the task, only when its criteria pass and no other test broke, and record the symbols it touched. Otherwise the attempt is logged as failed, with the reason. |
 | `--checks` | Run the project's own [`checks`](customization.md) (lint, types, build) in the project folder. |
-| `--review "..." ["..."]`, `--review none` | Record the findings of the independent review, one row each (IR-1, IR-2, ...). The reviewer runs it itself. |
+| `--review "..." ["..."]`, `--review none` | Record the findings of the independent review, one row each (IR-1, IR-2, ...). The reviewer runs it itself. It also notes the code, the rules and the criteria as they are now: what changes afterwards is reviewed again. |
 | `--settle ID... --as fixed\|not-a-problem --note "..."` | Write what became of findings (IR-n) and of breaks that no test noticed (ST-n). `fixed` is refused when neither the code nor the tests changed. |
 | `--settle ID... --as follow-up --by NAME --words "..."` | Put a finding off. That is the developer's decision, so it takes their name and words. |
 | `--skip strength\|review\|checks --by NAME --words "..."` | Go on without a check, because the developer said so. The log and the closing report name it. |
-| `--overview` | Create the skeleton of `docs/features/<change>.md` (it never rewrites an existing one) |
-| `--archive` | Close the change: refuses on any error, an open finding or a missing review, then merges, locks and prints a report. |
+| `--overview` | Write `docs/features/<change>.md` for an approved change with at most 3 rules and 3 decisions, from its proposal, or bring that page up to date. For any other change, create the skeleton. A page that somebody wrote or edited is never changed. |
+| `--archive` | Close the change: refuses on any error, an open finding, a missing review, or code, a rule or a criterion that changed after the last review, then merges, locks and prints a report. |
 | `--quick --note "..."` | Accept your uncommitted edit without a proposal and refresh the baseline: a refactor (all tests pass), or a bug fix (a new test fails on the last commit and passes now). Needs git. It refuses an edited test of a criterion, a new test that never failed or names no criterion, older drift, and an edit in the middle of a change. In Python it also says when the tests could not have noticed a slip in the code you edited. |
 | `--reconfirm <capability or ID>... --note "..."` | Refresh the baseline when code or tests changed but the behaviour did not, also for edits that are committed. Every criterion must pass. |
 | `--install-hooks` | Git hooks (post-commit, post-merge, post-checkout) that run `--sync` and never block. Also prints two optional [Claude Code hooks](customization.md#hooks). |
@@ -138,14 +138,14 @@ Warnings never fail a gate. Errors do.
 | DELTA010 | A living row this change modifies or removes changed after approval (another change was archived) |
 | SPEC016 | A rule or criterion uses a word that two readers can take in two ways: "quickly", "properly", "as needed" (warning; English only, and not for text in quotes or backticks) |
 | SPEC017 | A rule names a limit, such as "over 100", and none of its criteria uses exactly that value (warning) |
-| TIER001 | A small change touches more than three rules (warning) |
+| TIER001 | A small change touches more than three rules: it could be split, and it may also stay as it is (warning) |
 | GATE001 | The proposal is not approved yet |
 | TASK000, TASK001, TASK002, TASK003, TASK004 | No task list; a criterion or decision is in no task; a task serves something undefined; a task is not done |
 | TEST001 | A criterion has no test in the run |
 | TEST002 | A new test names a criterion that is undefined, or any test one that the change removes |
 | TEST003, TEST004 | Tests cannot run or fail; a criterion has no passing test |
 | TEST005 | A new test names no criterion |
-| TEST006, TEST007 | A new test already passes, so the reviewer looks at it first (warning); a modified criterion's tests still pass (error) |
+| TEST006, TEST007 | A new test already passes, so the reviewer looks at it first (warning); a modified criterion's tests still pass (error). For a criterion that a later approval adds or changes it is always TEST006, because the code may be there |
 | TEST008 | No baseline of existing tests is recorded (warning) |
 | TEST009 | Tests from before the change name criteria that no spec defines, for example of another list: they do not count (warning, one line for all of them) |
 | CHG001, CHG002 | A changed file, uncommitted or committed since the approval, lies outside "Affected areas"; the scope check was skipped because there is no git repository, or it could not see the commits (a warning) |

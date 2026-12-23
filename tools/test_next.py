@@ -64,7 +64,7 @@ class NextTests(unittest.TestCase):
         (d / "specs/checkout/spec.md").write_text(test_flow.DELTA_2.replace("135", "120"))
         return d
 
-    def test_a_whole_change(self):
+    def test_AC37_a_whole_change(self):
         env = self.env
         env.archived_change()
         out = self.expect("start a change")
@@ -109,8 +109,10 @@ class NextTests(unittest.TestCase):
         self.ok("--strength")
         self.expect("settle ST-1: no test notices when this code breaks")
         self.ok("--settle", "ST-1", "--as", "not-a-problem", "--note", "nobody pays 100.5")
-        self.expect("start the developer overview")
-        self.ok("--overview")
+        self.assertNotIn("start the developer overview", self.expect("the independent review"))
+        self.assertFalse(env.overview_path("add-discount").exists())
+        self.ok("--overview")                                    # by hand it still makes the skeleton
+        self.assertIn("## Key components", env.overview_path("add-discount").read_text())
         self.expect("the independent review")
         self.ok("--review", "Slow", "Odd name")
         self.ok("--settle", "IR-2", "--as", "not-a-problem", "--note", "style")
