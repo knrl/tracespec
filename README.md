@@ -1,37 +1,78 @@
-# TraceSpec
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img alt="TraceSpec" src="docs/assets/logo-light.svg" width="440">
+  </picture>
+</p>
 
-[![CI](https://github.com/knrl/tracespec/actions/workflows/ci.yml/badge.svg)](https://github.com/knrl/tracespec/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](docs/getting-started.md)
+<p align="center"><b>Spec-driven development for Claude Code, with a trace from every requirement to its tests and its code.</b></p>
 
-**An automated requirements traceability matrix with acceptance-test-driven builds, run by agents.**
+<p align="center">
+  <a href="https://github.com/knrl/tracespec/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/knrl/tracespec/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/knrl/tracespec/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/knrl/tracespec"></a>
+  <a href="docs/getting-started.md"><img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-blue.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+</p>
 
-**The goal is full coverage in both directions.** Every requirement is covered by acceptance criteria and a passing test, and every
-test and every function built for a change traces back to a requirement. Nothing requested goes untested, and nothing unrequested
-gets built.
+<p align="center">
+  <a href="#quick-start">Quick start</a> &middot;
+  <a href="docs/README.md">Documentation</a> &middot;
+  <a href="docs/examples.md">Examples</a> &middot;
+  <a href="docs/comparison-and-limits.md">Limits</a> &middot;
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-TraceSpec gets there with three things that spec tools usually leave out:
+You describe a change. TraceSpec turns it into numbered rules and acceptance criteria, asks for your approval once, and has the tests and the
+code written by separate agents. A checker, not a model, decides whether the work is complete.
 
-- **Independent agents.** Tests and code are written by separate agents that cannot see each other's work (a hook enforces it), so
-  they can only agree through the written criteria.
-- **A deterministic checker.** Coverage is decided from files and a real test run, never by a model's say-so.
-- **A queryable trace** from ticket down to the function, which flags drift when code, tests or specs change outside the process.
+- **Tests and code that cannot copy each other.** Two agents work from the same criteria, and a hook keeps each from seeing the other's files.
+- **Coverage you can check.** Every criterion needs a passing test and every new test needs a criterion, judged from files and a real test run.
+- **Tests that are tested.** For Python, it breaks the new code on purpose and shows which breaks no test noticed.
+- **An answer to "why does this line exist?"** Ask about any line, test or ticket, and see the rule and the question behind it.
+- **Drift that shows.** An audit names the rules to look at again when code, tests or specs change outside the process.
 
-**What we optimise for**
+It works on existing projects in any language whose test runner can write JUnit XML. Python needs nothing extra; see
+[which languages work how well](docs/faq.md).
 
-- **Less ambiguity.** A request becomes numbered rules and concrete examples before any code exists, so "done" has one meaning.
-- **More traceability.** Any test, task or function can be followed up to the rule and the question behind it, and down to what
-  proves it.
-- **More control.** You make one decision. A checker, not the agent, says whether the work is complete, and a later edit cannot slip
-  by unnoticed.
-- **Less friction.** It works on code that already exists, in any language, with nothing but Python installed.
+## Quick start
 
-> **Status: early (0.x).** It works end to end and is tested on Windows and Linux, but the format TraceSpec writes into your project
-> may still change before 1.0; the [changelog](CHANGELOG.md) says when it does.
+You need [Claude Code](https://claude.com/claude-code) 2.1.139 or newer and Python 3.10 or newer. There are no other dependencies.
 
-## See it in action
+```bash
+git clone https://github.com/knrl/tracespec.git
+cd tracespec
+python install.py
+```
 
-*An illustrative session; every file and check named here is real, see [Examples](docs/examples.md) for actual output.*
+Restart Claude Code, open the project you want to change, and describe the change:
+
+```
+/tracespec add a 10% discount at checkout for orders over 100
+```
+
+Answer its questions, read the summary and approve it. You get the code, the tests, and a one-page overview in `docs/features/`.
+[Getting started](docs/getting-started.md) shows every step.
+
+If something does not work, this names the problem and the fix:
+
+```bash
+python ~/.claude/skills/tracespec/tools/check.py . --doctor
+```
+
+## How it works
+
+```mermaid
+flowchart LR
+  A["Your request"] --> B["Rules and criteria"]
+  B --> C{"You approve"}
+  C --> D["Agent A writes tests<br/>they must fail"]
+  D --> E["Agent B writes code<br/>they must pass"]
+  E --> F["Checks and<br/>independent review"]
+  F --> G["Living specs<br/>and trace"]
+  G -.->|"audit finds drift"| A
+```
+
+A session looks like this (illustrative; [Examples](docs/examples.md) has real output):
 
 ```
 You: /tracespec explore
@@ -62,60 +103,15 @@ AI:  Gate 5 passed. Archived to .tracespec/changes/archive/2026-11-25-add-discou
      Living spec updated. Overview for you: docs/features/add-discount.md
 ```
 
-## Use it in three steps
-
-You need [Claude Code](https://claude.com/claude-code) 2.1.139 or newer and Python 3.10 or newer. Nothing else.
-
-**1. Install** (once)
-
-```bash
-git clone https://github.com/knrl/tracespec.git
-cd tracespec
-python install.py
-```
-
-Then **restart Claude Code**: skills and agents are read when a session starts. To check the setup from your project folder:
-
-```bash
-python ~/.claude/skills/tracespec/tools/check.py . --doctor
-```
-
-**2. Ask for a change** in the project you want to change
-
-```
-/tracespec add a 10% discount at checkout for orders over 100
-```
-
-It asks a few questions, then shows a short summary.
-
-**3. Approve once**
-
-Say yes to the summary. The tests are written (and fail), the code is written (and passes), the checker verifies it, and you get
-one short overview of the feature in `docs/features/`. That is the whole loop.
-
-## Cheat sheet
-
-| You type | What happens |
-|---|---|
-| `/tracespec <request>` | Starts a change: questions, then a proposal for your one approval |
-| `/tracespec quick <request>` | A refactor or a bug fix: no documents, no approval, but the tool checks that the new test failed before |
-| `/tracespec explore <topic>` | Think it through first. Writes nothing. |
-| `/tracespec apply` | Build the approved change: tests first, then code. Resumable. |
-| `/tracespec update` | The plan changed: revise the documents |
-| `/tracespec verify` | Would the tests notice wrong code? Then an independent review and the developer overview |
-| `/tracespec archive` | Merge the change into the living specs |
-| `/tracespec audit` | Find code, tests or specs that drifted since |
-| `/tracespec trace <anything>` | Ask how a rule, test, file, function or ticket connects to the rest |
-| `/tracespec list`, `show <change>`, `view` | See what is in flight |
-
-Most of the time you only type the first line and answer questions; the agent moves through the other verbs itself. New to a term
-(capability, delta, gate, drift)? The [glossary](docs/glossary.md) explains each in a line.
+A bug fix or a refactor does not need all of that: `/tracespec quick` accepts it without a proposal, and a fix only when its new test fails on
+the old code. [How it works](docs/how-it-works.md) has the full flow with its gates.
 
 ## Ask the trace
 
 ```
 /tracespec trace shop/cart.py:6
 ```
+
 ```
 ^ ref  ref SHOP-31
 ^ from  question add-discount/Q-1  From what order total does the discount apply? -- Over 10000 cents...
@@ -126,92 +122,59 @@ rule FR-1 [checkout]  The total of a cart is the sum of its item prices as a flo
     verifies  test tests/test_cart.py::test_AC1_total_is_a_float_before_any_discount   <ok>
 ```
 
-That is real output from [`examples/shop`](examples/shop), shortened.
-The same trace as a picture (`--mermaid`): requests on the left, code on the right, green where the check passes. More in
-[How it works](docs/how-it-works.md#traceability-at-a-glance).
+That is real output from [`examples/shop`](examples/shop), shortened. You can ask about a rule, a test, a file, a function, a line or a
+ticket, and get it [as a diagram](docs/how-it-works.md#traceability-at-a-glance) too.
 
-```mermaid
-flowchart LR
-  subgraph L_Request["Request"]
-    n4["ref SHOP-31"]
-    n5["goal add-discount/Change<br/>the change add-discount"]
-  end
-  subgraph L_Rules["Rules"]
-    n2["FR-1<br/>The total of a cart is the sum of its item pri..."]
-    n3["FR-3<br/>An order whose total is over 10000 gets 10% of..."]
-  end
-  subgraph L_Criteria["Criteria"]
-    n0["AC-1<br/>Given item prices 100 and 250, when the cart i..."]
-    n1["AC-3<br/>Given one item priced 15000, when the cart is ..."]
-  end
-  subgraph L_Tests["Tests"]
-    n9["test_cart.py::test_AC1_total_is_a_float_before_any_discount"]
-    n10["test_cart.py::test_AC3_orders_over_the_threshold_get_ten_percent_off"]
-  end
-  subgraph L_Tasks["Tasks"]
-    n6["task T-1<br/>The float total and the discount"]
-  end
-  subgraph L_Code["Code"]
-    n7["cart.py (module level)"]
-    n8["cart.py::total"]
-  end
-  n2 -->|covers| n0
-  n3 -->|covers| n1
-  n5 -->|from| n2
-  n5 -->|from| n3
-  n4 -->|ref| n5
-  n0 -->|serves| n6
-  n1 -->|serves| n6
-  n6 -->|built by| n7
-  n6 -->|built by| n8
-  n0 -->|verifies| n9
-  n1 -->|verifies| n10
-  classDef good fill:#bbf7d0,stroke:#15803d,color:#1f2937
-  classDef warn fill:#fde68a,stroke:#b45309,color:#1f2937
-  classDef bad fill:#fecaca,stroke:#b91c1c,color:#1f2937
-  classDef idle fill:#e5e7eb,stroke:#6b7280,color:#1f2937
-  class n0,n1,n7,n8,n9,n10 good
-```
- You can ask about a rule or criterion ID, a test, a task, a file,
-`file::symbol`, `file:line`, a ticket, or a whole capability. "Why does this line exist?", "What was built for ticket X?", "Which
-tests protect this function?"
+## Commands
 
-## Why TraceSpec?
+| You type | What happens |
+|---|---|
+| `/tracespec <request>` | Starts a change: questions, then a proposal for your one approval |
+| `/tracespec quick <request>` | A refactor or a bug fix, without documents or approval |
+| `/tracespec explore <topic>` | Thinks it through with you first. Writes nothing |
+| `/tracespec apply` | Builds the approved change: tests first, then code. Can be resumed |
+| `/tracespec update` | Revises the documents when the plan changes |
+| `/tracespec verify` | Tries the tests on broken code, then an independent review and the overview |
+| `/tracespec archive` | Merges the change into the living specs |
+| `/tracespec audit` | Finds code, tests or specs that have drifted since |
+| `/tracespec trace <anything>` | Shows how a rule, test, file, function or ticket connects to the rest |
+| `/tracespec list`, `show <change>`, `view` | Shows what is in progress |
 
-- **Proof, not "the agent said it works".** You get a recorded chain you can audit and query afterwards.
-- **Tests that are tested.** For Python, the tool breaks the new code on purpose and shows what no test noticed.
-- **One decision from you.** Answer questions, approve once. Everything else is a check that passes or refuses with a reason.
+Most of the time you type only the first one; the agent moves through the others itself. [Commands](docs/commands.md) has every option.
 
-## Learn more
+## Is it for you?
+
+It fits code that you will keep and have to explain later: business rules, regulated work, a system that several people and agents change.
+
+It is too much for a prototype or a one-line change. Several agents and documents per change use several times the tokens and time of asking
+Claude Code directly, and on a small, clearly described task that may not give you a better result. Whether it does on larger work has not been
+measured yet; [`bench/`](bench/README.md) is there to find out. [Comparison and limits](docs/comparison-and-limits.md) lists what it cannot do.
+
+**Status: early (0.x).** It works end to end, and CI tests it on Linux, macOS and Windows. The files it writes into your project may still
+change before 1.0; the [changelog](CHANGELOG.md) says when they do.
+
+## Documentation
 
 | | |
 |---|---|
-| [Getting started](docs/getting-started.md) | The same three steps, with every prompt and what you will see |
-| [How it works](docs/how-it-works.md) | The full flow, with its gates and evidence, plus diagrams of the agents, the trace and drift |
-| [Concepts](docs/concepts.md) | Living specs, deltas, the trace, the audit |
-| [Commands](docs/commands.md) | Every verb, flag and finding code |
-| [Customization](docs/customization.md) | Layout, stack presets, symbols, external ticket references, hooks |
-| [Best practices](docs/best-practices.md) | Habits that pay off, and the limits to know |
-| [Team workflow](docs/team-workflow.md) | Branches, pull requests, CI, merge conflicts |
-| [Examples](docs/examples.md) | Real output from a finished project |
-| [Comparison and limits](docs/comparison-and-limits.md) | How it differs from OpenSpec, Spec Kit and others; what it cannot do |
-| [Troubleshooting](docs/troubleshooting.md), [FAQ](docs/faq.md), [Glossary](docs/glossary.md), [Roadmap](docs/roadmap.md) | |
+| **Start** | [Getting started](docs/getting-started.md) &middot; [Concepts](docs/concepts.md) &middot; [How it works](docs/how-it-works.md) &middot; [Examples](docs/examples.md) |
+| **Use** | [Commands](docs/commands.md) &middot; [Best practices](docs/best-practices.md) &middot; [Customization](docs/customization.md) &middot; [Team workflow](docs/team-workflow.md) |
+| **Look up** | [Troubleshooting](docs/troubleshooting.md) &middot; [FAQ](docs/faq.md) &middot; [Glossary](docs/glossary.md) |
+| **Project** | [Comparison and limits](docs/comparison-and-limits.md) &middot; [Roadmap](docs/roadmap.md) &middot; [Changelog](CHANGELOG.md) &middot; [Security](SECURITY.md) |
 
-Updating is `git pull` and `python install.py` again.
+To update, run `git pull` and `python install.py` again, then restart Claude Code.
 
 ## Contributing
 
-Issues and pull requests are welcome; small fixes can go straight to a pull request, anything bigger starts as an issue. Read
-[CONTRIBUTING.md](CONTRIBUTING.md) for the design rules and how to run the tests. Please follow the
-[Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md). Maintainers are
-listed in [MAINTAINERS.md](MAINTAINERS.md); agents working on this repository should read [AGENTS.md](AGENTS.md).
+Issues and pull requests are welcome. Small fixes can go straight to a pull request; anything bigger starts as an
+[issue](https://github.com/knrl/tracespec/issues/new/choose). [CONTRIBUTING.md](CONTRIBUTING.md) has the design rules and how to run the tests,
+and [AGENTS.md](AGENTS.md) is for coding agents. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report vulnerabilities
+[privately](SECURITY.md).
 
 ## Acknowledgements
 
-TraceSpec's per-change workflow, living specs and deltas are inspired by [OpenSpec](https://github.com/Fission-AI/OpenSpec) (MIT). The
-conduct policy is adapted from the [Contributor Covenant](https://www.contributor-covenant.org), and the changelog follows
-[Keep a Changelog](https://keepachangelog.com).
+The per-change workflow, living specs and deltas are inspired by [OpenSpec](https://github.com/Fission-AI/OpenSpec) (MIT).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE)

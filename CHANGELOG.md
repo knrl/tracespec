@@ -6,6 +6,14 @@ format of what TraceSpec writes into a project; the notes say so when they do.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
+TraceSpec now tells the agent the next step, tests the tests, and has a short way for bug fixes and refactors. The guard that keeps the tests and
+the code apart also works on Windows without Git Bash.
+
+**To update:** `git pull`, run `python install.py` again and restart Claude Code. If you use the optional hooks, run `check.py --install-hooks`
+again too. TraceSpec now needs Claude Code 2.1.139 or newer. Projects from 0.1 keep working.
+
 ### Added
 
 - **`check.py --strength`: would the tests notice wrong code?** It breaks the code of a change on purpose, one small thing at a time, in a
@@ -20,7 +28,7 @@ format of what TraceSpec writes into a project; the notes say so when they do.
   warns when the tests are too weak to notice a slip in the code you edited (Python).
 - **`check.py --context`** prints the rules, criteria and tests that a file, symbol or line has to keep. An optional Claude Code hook
   (`--install-hooks` prints it) shows them in every session while Claude reads or edits covered code.
-- **`bench/`**: a benchmark that compares Claude Code with and without TraceSpec on small tasks with hidden tests. No results yet.
+- **`bench/`**: a benchmark that compares Claude Code with and without TraceSpec on small tasks with hidden tests. No results are published yet.
 
 ### Changed
 
@@ -31,7 +39,7 @@ format of what TraceSpec writes into a project; the notes say so when they do.
 - **`--trace ... --mermaid` draws layers.** The diagram now runs left to right in columns (request, rules, criteria, tests, tasks,
   code) and is coloured by state: green when a check passes or code and tests match the baseline, amber when something changed or a
   result is stale, red for a gap (a rule with no criterion, a criterion with no test) or a missing, removed or failing item.
-  Two real examples are in the README and in `docs/how-it-works.md`.
+  Two real examples are in `docs/how-it-works.md`.
 - **The approval covers the task list in `tasks.md`.** Adding, removing or rewording a task after the approval gives `SPEC012` until it is
   recorded with `--amend`. Ticks, recorded files and notes are progress and do not count. Changes approved by an older version are
   not affected.
@@ -164,6 +172,7 @@ are covered by CI only.
 - A weak test with the right name passes the checker; the independent review is the only guard.
 - Tamper-evident, not tamper-proof.
 
-[Unreleased]: https://github.com/knrl/tracespec/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/knrl/tracespec/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/knrl/tracespec/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/knrl/tracespec/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/knrl/tracespec/releases/tag/v0.1.0

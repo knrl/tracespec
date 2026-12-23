@@ -24,6 +24,8 @@ trace down to functions, and an audit for drift after shipping.**
   Python, only with small breaks, and as a warning. For other languages the independent review is the only guard.
 - In the quick lane one agent writes the test and the fix. The tool proves that the test failed before and passes now, not that it asks
   for the right thing. When all tests pass but are too weak to notice a slip in the code you edited, the tool warns and does not refuse.
+- It is not cheap. Several agents and documents per change use several times the tokens and time of asking Claude Code directly. For a small,
+  clearly described task that may not give you a better result; the [benchmark](../bench/README.md) has no published results yet.
 - No call graph: a change in a function does not flag the functions that call it ([roadmap](roadmap.md)).
 - A comment edited inside a function changes that function's hash.
 - Tamper-evident, not tamper-proof: anyone with write access can rewrite spec, baseline and ledger together.

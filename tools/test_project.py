@@ -39,6 +39,15 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("###", p.stdout)
         self.assertNotEqual(run(str(REPO / "scripts" / "changelog_section.py"), "99.99.99").returncode, 0)
+        self.assertIn(f"--branch v{version} ", (REPO / "docs/team-workflow.md").read_text(encoding="utf-8"))      # the CI example
+
+    def test_release_notes_have_one_line_per_paragraph(self):
+        sys.path.insert(0, str(REPO / "scripts"))
+        self.addCleanup(sys.path.remove, str(REPO / "scripts"))
+        import changelog_section
+        text = "Two\nlines.\n\n### Added\n\n- **One**\n  item.\n- Two\n  - below\n    it\n\n```\na\nb\n```\nafter\nit"
+        self.assertEqual(changelog_section.unwrapped(text),
+                         "Two lines.\n\n### Added\n\n- **One** item.\n- Two\n  - below it\n\n```\na\nb\n```\nafter it")
 
     def test_the_example_project_audits_clean(self):
         with tempfile.TemporaryDirectory() as tmp:

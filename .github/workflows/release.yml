@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag such as v0.2.0 (after updating VERSION and CHANGELOG.md) to publish a GitHub release.
+# Push a tag such as v0.3.0 (after updating VERSION and CHANGELOG.md, and after CI has passed on main) to publish a GitHub release.
 on:
   push:
     tags: ['v*']
@@ -43,4 +43,4 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes-file release-notes.md --verify-tag
+        run: gh release create "${GITHUB_REF_NAME}" --title "TraceSpec ${GITHUB_REF_NAME#v}" --notes-file release-notes.md --verify-tag

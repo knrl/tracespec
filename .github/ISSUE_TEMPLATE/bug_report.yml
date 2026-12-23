@@ -50,7 +50,7 @@ body:
     attributes:
       label: TraceSpec version
       description: Output of `python tools/check.py --version`, or the commit you installed from.
-      placeholder: 0.1.0
+      placeholder: 0.2.0
     validations:
       required: true
 
@@ -74,5 +74,6 @@ body:
     id: claude
     attributes:
       label: Claude Code version and model (if the problem involves the agents)
+      description: Output of `claude --version`. `check.py . --doctor` shows it too.
     validations:
       required: false

@@ -78,7 +78,8 @@ These are what make a check worth trusting. A pull request that breaks one needs
 
 ## Releases
 
-Maintainers: update `VERSION` and `CHANGELOG.md`, commit, tag `vX.Y.Z`, and push the tag. The release workflow checks that the tag
+Maintainers: update `VERSION` and `CHANGELOG.md`, push to `main` and wait until CI has passed on all three systems. Then tag `vX.Y.Z` and push the
+tag. The release workflow checks that the tag
 matches `VERSION`, runs the tests, and publishes a GitHub release with that version's changelog section.
 
 ## Conduct
