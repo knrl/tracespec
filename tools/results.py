@@ -32,13 +32,16 @@ def first_line(text: str | None) -> str:
 
 
 def parse_junit(files: list[Path]) -> list[dict]:
+    """One dict per test. `full` is its whole name, `short` has only the last part of the class name, and `name` is the one to
+    show: the short one, unless two tests of the run share it."""
     cases = []
     for f in files:
         root = ET.parse(f).getroot()
         for tc in root.iter("testcase"):
             name = tc.get("name") or ""
-            classname = (tc.get("classname") or "").split(".")[-1]
-            label = f"{classname}::{name}" if classname else name
+            classname = tc.get("classname") or ""
+            full = f"{classname}::{name}" if classname else name
+            label = f"{classname.split('.')[-1]}::{name}" if classname else name
             status, reason = "pass", ""
             for child in tc:
                 if child.tag == "failure":
@@ -47,7 +50,13 @@ def parse_junit(files: list[Path]) -> list[dict]:
                     status, reason = "error", first_line(child.get("message") or child.text)
                 elif child.tag == "skipped":
                     status, reason = "skip", first_line(child.get("message"))
-            cases.append({"name": label, "ids": test_ids(label), "status": status, "reason": reason})
+            cases.append({"name": label, "short": label, "full": full, "ids": test_ids(label), "status": status, "reason": reason})
+    fulls: dict[str, set[str]] = {}
+    for c in cases:
+        fulls.setdefault(c["short"], set()).add(c["full"])
+    for c in cases:
+        if len(fulls[c["short"]]) > 1:        # pkg_a.test_x::test_ok and pkg_b.test_x::test_ok are two tests
+            c["name"] = c["full"]
     return cases
 
 

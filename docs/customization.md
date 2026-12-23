@@ -30,7 +30,8 @@ Discovery writes this file; you can edit it. It tells the tools which paths are 
 | `testCmd` | The command (an argument list) that runs the whole suite and writes JUnit XML. |
 | `testEnv` | Extra environment variables for `testCmd`. |
 | `junit` | The JUnit file or glob that `testCmd` writes, relative to the project. |
-| `knownFailing` | Exact names of tests that already failed in the baseline; never blamed on a change. |
+| `knownFailing` | Exact names of tests that already failed, as `--baseline` prints them (the short name that findings show also works, unless two tests share it). Never blamed on a change, and never counted as a passing test. |
+| `strength` | `false` switches the strength check off. Do that when your tests touch a real database or service, because it runs them many times against code that is broken on purpose. Default `true`. |
 | `overviewDir` | Where the one-file-per-change developer overview goes. |
 | `refPattern`, `refRequired` | Optional rules for external references (below). |
 | `checks` | Other commands (lint, types, build) the agent runs after each task. The tool does not run these itself. |
@@ -83,7 +84,7 @@ Tie the chain to a ticket or issue; leave it out if your team does not use a tra
 
 Then `trace JIRA-482` lists everything built for the ticket, down to tests and code.
 
-## Hooks and refreshing the live layer
+## Hooks
 
 `check.py` syncs the live layer at the start of every command. To keep it current between commands:
 
@@ -91,17 +92,25 @@ Then `trace JIRA-482` lists everything built for the ticket, down to tests and c
 python ~/.claude/skills/tracespec/tools/check.py . --install-hooks
 ```
 
-installs git hooks (post-commit, post-merge, post-checkout) that run `--sync` and never block, and prints an optional Claude Code
-`PostToolUse` snippet for `.claude/settings.json` that refreshes after every edit. TraceSpec does not edit your Claude settings.
+installs git hooks (post-commit, post-merge, post-checkout) that run `--sync` with the Python you ran this command with and never block.
+It also prints two optional Claude Code hooks for `.claude/settings.local.json`. TraceSpec does not edit your Claude settings.
+
+- **Context** (`PreToolUse`, `tools/context.py`). When Claude reads a file that living specs cover, it is told in one line per symbol which
+  rules hold; when it edits a covered symbol, it gets the criteria and their tests. This works in **every** session in the project, also when
+  nobody typed `/tracespec`. Each symbol is mentioned once per conversation. The hook only adds text: it never blocks or approves a
+  call, and stays silent on any problem. The build agents do not get it, because they work from the documents.
+- **Refresh** (`PostToolUse`): runs `--sync` after every edit.
+
+The snippet holds the paths of your computer, so keep it out of the shared `.claude/settings.json`.
 
 ## Templates and workflows
 
-The documents the agents write come from `templates/`, and their behaviour from `workflows/` and `SKILL.md`. To change them, edit your
+The documents the agents write come from `templates/`, and their behaviour from `workflows/`, `SKILL.md` and the order of steps in `tools/steps.py`. To change them, edit your
 clone and run `python install.py`; an update from upstream overwrites an installed copy.
 
 The checker reads the **shape** of the templates, so keep these intact: the headings *Goal*, *Existing code facts*, *Interfaces the
 tests call* and *Affected areas*; the `ADDED`, `MODIFIED` and `REMOVED` headings in a delta (its capability is the folder it sits in); the column order of
-the rule, criterion and non-goal tables; and the checkbox format of tasks. Run the tests after any template change.
+the rule, criterion and non-goal tables (write a pipe inside a cell as `\|`); and the checkbox format of tasks. Run the tests after any template change.
 
 ## Using the checks in CI
 

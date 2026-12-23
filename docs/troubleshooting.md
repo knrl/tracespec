@@ -30,17 +30,19 @@ no search can leave the hidden files out, so the build agents have searching swi
 | `TEST002` naming a removed criterion | A test still exists for a criterion this change removes | Delete that test |
 | `TASK004` | A task is not ticked | Run `--task-start`/`--task-done`, or finish the task |
 | `SPEC010` | An approved delta row was changed | Make a new version and approve again |
-| `SPEC012` | The approved proposal was edited, no delta row changed | `check.py --amend --note "what and why"` |
+| `DELTA008` naming too many columns | A pipe inside a cell was read as a column border | Write it as `\|` |
+| `SPEC012` | The approved proposal, design or task list was edited, no delta row changed | `check.py --amend --note "what and why"` |
 | `DELTA010` | Another change was archived and touched a row you modify or remove | Read the new living row, rebase your delta on it, approve again |
-| `CHG001` | A changed file is outside "Affected areas" | Revert it, or add the path to `design.md` (an amendment if no rule changes) |
+| `CHG001` | A file changed since the approval, committed or not, is outside "Affected areas" | Revert it, or add the path to `design.md` (an amendment if no rule changes). If you work on the default branch itself, commits you pulled count too: use a branch per change |
+| `CHG002` naming the commits | An older version approved the change, or its first commit is not in this clone | Compare the committed files with "Affected areas" yourself |
 | `OVERVIEW00x` | The developer overview is missing or incomplete | `check.py --overview`, then write the narrative sections; every path in the components table must exist |
 
 Every finding prints its code and a message that says what to fix. `--approve` and `--archive` refuse on any error and write nothing.
 
 ## Drift and the audit
 
-**`DRIFT-CODE` / `DRIFT-TEST` after a refactor.** The linked symbol or test changed. If behaviour did not change,
-`check.py . --reconfirm <capability> --note "..."`; it works only when every criterion of the capability passes. If behaviour changed,
+**`DRIFT-CODE` / `DRIFT-TEST` after a refactor.** The linked symbol or test changed. If behaviour did not change, use
+`check.py . --quick --note "..."` before you commit, or afterwards `check.py . --reconfirm <capability> --note "..."`; it works only when every criterion of the capability passes. If behaviour changed,
 propose a change.
 
 **`DRIFT-CODE ... was deleted or renamed`.** The symbol is gone. If the same text now lives elsewhere, the message says where, and
@@ -55,6 +57,11 @@ others (a conflict resolved the wrong way). Restore all three from the same comm
 change does not flag its callers. If you see unrelated findings, check that the changed symbol really is linked: `check.py . --trace file::symbol`.
 
 ## Other
+
+**`... is not valid UTF-8`.** The named document was saved in another encoding. Save it as UTF-8 and run the command again.
+
+**Every tool call of a build agent is refused with "The guard could not check this call".** The guard cannot read `.tracespec.json`, for
+example because of a merge conflict in it, so it lets nothing through. Repair the file; `check.py . --doctor` confirms it.
 
 **Strange characters in the output on Windows.** The tool switches its output to UTF-8. If your terminal still shows garbage, run
 `chcp 65001` or use Windows Terminal.

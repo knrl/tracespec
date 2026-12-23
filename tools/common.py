@@ -26,6 +26,7 @@ DEFAULT_LAYOUT = {
     "junit": ".tracespec-junit.xml",  # JUnit XML file or glob, relative to the project
     "refPattern": "",                 # optional regex an external reference must match (for example [A-Z]+-\\d+)
     "refRequired": False,             # true: every goal needs an external reference (a ticket, an issue)
+    "strength": True,                 # false: never run the tests against broken code (--strength), for suites that touch real systems
     "overviewDir": "docs/features",   # the one developer-facing document per change (docs/features/<change>.md)
     "knownFailing": [],               # tests that failed before the feature (baseline); never blamed on the feature
 }
@@ -44,6 +45,43 @@ def test_ids(text: str) -> list[str]:
         if i not in seen:
             seen.append(i)
     return seen
+
+
+# ---- table cells -------------------------------------------------------------------------------------------
+
+def split_cells(line: str) -> list[str]:
+    """The cells of a Markdown table row. A pipe inside a cell is written \\| (as in GitHub's tables) and comes back as |."""
+    s = line.strip()
+    s = s[1:] if s.startswith("|") else s
+    s = s[:-1] if s.endswith("|") and not s.endswith("\\|") else s
+    return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", s)]
+
+
+def cell_text(text: str | None) -> str:
+    """Text made safe for one table cell; split_cells reads it back unchanged."""
+    return (text or "").replace("|", "\\|").replace("\r", "").replace("\n", " ").strip()
+
+
+def table_row(cells) -> str:
+    return "| " + " | ".join(cell_text(c) for c in cells) + " |"
+
+
+# ---- test results ------------------------------------------------------------------------------------------
+
+def is_known_failing(case: dict, known) -> bool:
+    """Whether layout.knownFailing lists this test, by the name shown for it or by its full name."""
+    return case["name"] in known or case.get("full") in known
+
+
+def criterion_result(cases: list[dict], known=()) -> str:
+    """NO TEST, FAIL or PASS for the tests that name one criterion. Every command decides coverage with this: a skipped test does
+    not count, one failing test is enough to fail (unless it is known to fail), and at least one has to pass."""
+    live = [c for c in cases if c["status"] != "skip"]
+    if not live:
+        return "NO TEST"
+    if any(c["status"] in ("fail", "error") and not is_known_failing(c, known) for c in live):
+        return "FAIL"
+    return "PASS" if any(c["status"] == "pass" for c in live) else "FAIL"
 
 
 # ---- globs -------------------------------------------------------------------------------------------------
@@ -130,6 +168,18 @@ class StateError(Exception):
     """The state file exists but cannot be used. Never treated as an empty project: a write would erase it."""
 
 
+class DocumentError(Exception):
+    """A document exists but is not text the tools can read."""
+
+
+def read_document(path: Path) -> str:
+    """The text of a UTF-8 document. Raises OSError when it cannot be opened and DocumentError when it is not UTF-8."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as e:
+        raise DocumentError(f"{path.as_posix()} is not valid UTF-8 (byte {e.start}): save it as UTF-8 and run the command again")
+
+
 def load_state(project: Path) -> dict:
     try:
         text = (project / STATE).read_text(encoding="utf-8")
@@ -170,7 +220,7 @@ def layout_of(project: Path | None) -> tuple[dict, list[str]]:
             continue
         v = given[key]
         ok = (isinstance(v, str) if key in ("junit", "overviewDir", "refPattern") else
-              isinstance(v, bool) if key == "refRequired" else
+              isinstance(v, bool) if key in ("refRequired", "strength") else
               isinstance(v, dict) if key == "testEnv" else
               isinstance(v, list) and all(isinstance(x, str) for x in v))
         if ok:
@@ -238,13 +288,16 @@ def archive_dir(project: Path) -> Path:
     return changes_dir(project) / "archive"
 
 
+def bytes_hash(data: bytes) -> str:
+    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()[:16]
+
+
 def file_hash(path: Path) -> str | None:
     """Hash of a file's content with line endings normalised; None if it cannot be read."""
     try:
-        data = path.read_bytes().replace(b"\r\n", b"\n")
+        return bytes_hash(path.read_bytes())
     except OSError:
         return None
-    return hashlib.sha256(data).hexdigest()[:16]
 
 
 def fingerprint_text(text: str) -> str:

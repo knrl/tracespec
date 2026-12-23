@@ -11,7 +11,11 @@ proposal, where a change costs a sentence, not after the code exists.
 
 **Make criteria concrete.** "Given item prices 100 and 250, when the cart is totalled, then the total is 350.0" gets a real test.
 "The total is correct" gets a test that passes without proving much, and the checker accepts it because the name carries the right
-number. The independent review in `verify` is the only guard against weak tests, so read its findings instead of skimming them.
+number. For Python code, `--strength` breaks the code on purpose and reports what no test noticed; the independent review in `verify`
+looks for the rest. Read both instead of skimming them.
+
+**Ask for a criterion at the limit.** "Over 10000" leaves open what happens at exactly 10000, and that is where `--strength` most often
+finds that nobody decided.
 
 **Keep changes small.** One behaviour per change. A small-tier change that touches more than three rules gets a `TIER001` warning:
 split it, or move it to the standard tier. Small changes also make later drift findings precise, because each finding points at a
@@ -19,6 +23,10 @@ few rules instead of a dozen.
 
 **Say what is out of scope.** A non-goal (`NG-n`) costs one line and stops an agent from building the thing someone might expect.
 Anything the documents do not describe is a question for you, not a decision for the agent.
+
+**Use the quick lane for what it is for.** A refactor, or a bug fix that brings the code back to an existing criterion, needs no proposal:
+`/tracespec quick`. One agent writes both the test and the fix there, so nobody independent checks its reading of the criterion. When
+the right behaviour is not written down anywhere, that is a decision for you, and a proposal.
 
 ## Setting up a project
 
@@ -67,7 +75,8 @@ anything `--trace` already answers.
 ## After it ships
 
 **Trace before you change risky code.** `/tracespec trace shop/cart.py::total` shows every rule, criterion and test that depends
-on that function. This matters most for shared helpers, because the tool has no call graph: an edit inside a function does not flag
+on that function; `--context` prints the short version. With the optional [context hook](customization.md#hooks) Claude sees it by itself
+in every session. This matters most for shared helpers, because the tool has no call graph: an edit inside a function does not flag
 the functions that call it.
 
 **Run the audit in CI.**
@@ -85,6 +94,7 @@ linked function, a test or a living spec outside a change then fails with a find
 | What happened | Do this |
 |---|---|
 | Behaviour changed | `/tracespec propose` a change, so the spec, tests and code move together |
+| Your own edit, not committed yet: a refactor, or a bug fix with a new test | `/tracespec quick`, or `check.py . --quick --note "why"` |
 | Behaviour did not change (refactor, a fix inside the rules) | `check.py . --reconfirm <capability> --note "why"`; it works only when every criterion of the capability passes |
 | The spec was edited by hand | Revert the edit, or redo it through a change |
 | A test result shows `stale` | Run `--audit`; stale only means a linked symbol changed since the last run |
@@ -97,7 +107,8 @@ They never block. Without them the layer is still refreshed at the start of ever
 
 ## Know the limits
 
-- The checker proves coverage and an intact chain, not that the criteria are right and not that a test is strong.
+- The checker proves coverage and an intact chain, not that the criteria are right. `--strength` shows weak tests, for Python code only, and
+  it tries a sample of small breaks, not every possible mistake.
 - No call graph: a change in a callee does not flag its callers.
 - A comment edited inside a function counts as a change to it.
 - Tamper-evident, not tamper-proof: anyone with write access can rewrite the spec, baseline and ledger together. Git history and

@@ -8,6 +8,7 @@ Ref: <<optional: a ticket, issue or URL; leave the line out if the team has no t
 
 > For a change of about 3 rules or fewer, about 3 files, one capability. If it grows past 3 rules the check warns:
 > switch the change to the standard tier. Every FR, NFR and D names its source. IDs are never renumbered.
+> Write a pipe inside a table cell as `\|`; a bare one starts a new column and is refused.
 > The tests and the code are written from this file by two separate agents who never see each other's work.
 
 ## Request

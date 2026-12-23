@@ -116,6 +116,68 @@ class DeltaCodes(CodeCase):
         self.assertEqual([c for c, _ in problems], [])
 
 
+    def test_delta008_a_pipe_in_a_cell_is_refused_unless_it_is_escaped(self):
+        text = "total([1,2]) is 3"
+        self.broken(2, "DELTA008", delta=DELTA_1.replace(text, "a | b is 3"))
+        with tempfile.TemporaryDirectory() as tmp:                     # clean case: escaped, it survives all the way to the living spec
+            env = Env(tmp)
+            env.add_change("add-cart", DELTA_1.replace(text, "a \\| b is 3"), TASKS_OPEN)
+            self.assertNotIn("DELTA008", env.codes(2))
+            self.assertEqual(env.approve()[0], 0)
+            env.tasks_file("add-cart").write_text(TASKS_OPEN.replace("[ ]", "[x]"))
+            rc, out = env.run("--archive", "--ir-open", "0")
+            self.assertEqual(rc, 0, out)
+            row = living.load_living(env.root)["checkout"]["criteria"]["AC-1"]
+            self.assertEqual(row, ["AC-1", "FR-1", "a | b is 3", "Q-1 (add-cart)"])
+            self.assertEqual(env.run("--audit", "--no-run")[0], 0)
+
+    def test_table_cells_round_trip(self):
+        for cells in (["AC-1", "a | b", "c"], ["x", "", "ends with |"], ["C:\\", "\\|", "|"]):
+            self.assertEqual(common.split_cells(common.table_row(cells)), cells)
+
+
+class ApprovedTasksCodes(unittest.TestCase):
+    def test_spec012_the_task_list_was_edited_after_the_approval(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = Env(tmp)
+            env.add_change("add-cart", DELTA_1, TASKS_OPEN)
+            self.assertEqual(env.approve()[0], 0)
+            tasks = env.tasks_file("add-cart")
+            tasks.write_text(TASKS_OPEN.replace("- [ ] T-2", "- [x] T-2").replace("needs T-1)", "needs T-1) files: shop/cart.py")
+                             + "\nA note under the list.\n")
+            self.assertNotIn("SPEC012", env.codes(3))                  # clean case: ticks, recorded files and notes are progress
+            tasks.write_text(TASKS_OPEN + "- [ ] T-3 One more thing (serves D-1)\n")
+            self.assertEqual(env.codes(3).get("SPEC012"), "warning")
+            self.assertEqual(env.codes(5).get("SPEC012"), "error")
+            rc, out = env.run("--amend", "--note", "one more task")
+            self.assertEqual(rc, 0, out)
+            self.assertNotIn("SPEC012", env.codes(3))
+            self.assertIn("nothing to amend", env.run("--amend", "--note", "again")[1])
+
+    def test_a_change_approved_by_an_older_version_has_no_task_fingerprint_and_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = Env(tmp)
+            env.add_change("add-cart", DELTA_1, TASKS_OPEN)
+            self.assertEqual(env.approve()[0], 0)
+            env.reload()
+            del env.state["changes"]["add-cart"]["spec"]["tasks"]
+            env.save()
+            env.tasks_file("add-cart").write_text(TASKS_OPEN + "- [ ] T-3 One more thing (serves D-1)\n")
+            self.assertNotIn("SPEC012", env.codes(3))
+
+
+class AuditCodes(unittest.TestCase):
+    def test_unlinked_test_names_a_criterion_no_living_spec_defines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = Env(tmp)
+            self.assertEqual(env.finish_change_1()[0], 0)
+            self.assertNotIn("UNLINKED-TEST", env.run("--audit")[1])   # clean case
+            env.set_cases([("test_AC1_a", "pass"), ("test_AC2_b", "pass"), ("test_AC77_x", "pass")])
+            rc, out = env.run("--audit")
+            self.assertEqual(rc, 0, out)                               # a warning: a change in flight may add it
+            self.assertIn("UNLINKED-TEST warning a test names AC-77", out)
+
+
 class LivingStateCodes(unittest.TestCase):
     def test_spec004_a_criterion_that_covers_nothing_and_spec005_a_rule_with_no_source(self):
         cap = living.empty_cap()

@@ -223,6 +223,16 @@ class Env:
         return self.state["changes"][name]
 
 
+def git(folder, *args):
+    subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                    *args], capture_output=True, check=True)
+
+
+def commit(folder, message):
+    git(folder, "add", "-A")
+    git(folder, "commit", "-q", "-m", message)
+
+
 # ---- living spec: parse and merge --------------------------------------------------------------------------
 
 class MergeTests(unittest.TestCase):
@@ -505,6 +515,24 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(len((env.root / ".tracespec/specs/checkout/history.jsonl").read_text().strip().splitlines()), 2)
             self.assertEqual(env.run("--audit", "--no-run")[0], 0)
 
+    def test_the_same_name_can_be_archived_twice_on_one_day(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = Env(tmp)
+            self.assertEqual(env.finish_change_1()[0], 0)
+            first = env.root / env.feat("add-cart")["archivedAs"]
+            before = sorted(p.name for p in first.iterdir())
+            env.set_cases([("test_AC1_a", "pass"), ("test_AC3_c", "pass")])
+            (env.root / "tests" / "test_cart.py").write_text("def test_AC1_a(): pass\ndef test_AC3_c(): pass\n")
+            env.add_change("add-cart", DELTA_2, TASKS_2)
+            self.assertEqual(env.approve()[0], 0)
+            env.tasks_file("add-cart").write_text(TASKS_2.replace("[ ]", "[x]"))
+            rc, out = env.run("--archive", "--ir-open", "0")
+            self.assertEqual(rc, 0, out)
+            second = env.root / env.feat("add-cart")["archivedAs"]
+            self.assertNotEqual(first, second)
+            self.assertTrue((second / "proposal.md").is_file())
+            self.assertEqual(sorted(p.name for p in first.iterdir()), before)
+
     def test_stale_base_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = Env(tmp)
@@ -728,6 +756,107 @@ class GitTests(unittest.TestCase):
             env.tasks_file("add-cart").write_text(TASKS_DONE_1)
             self.assertNotIn("CHG002", env.run("--gate", "4")[1])
 
+    def in_git(self, tmp, branch=None):
+        """A committed project with change 1 approved and its tasks done, so gate 4 is clean."""
+        env = Env(tmp)
+        (env.root / ".gitignore").write_text(".tracespec-check.json\n")
+        git(tmp, "init", "-q")
+        git(tmp, "symbolic-ref", "HEAD", "refs/heads/main")
+        commit(tmp, "before the change")
+        if branch:
+            git(tmp, "checkout", "-q", "-b", branch)
+        env.add_change("add-cart", DELTA_1, TASKS_OPEN)
+        self.assertEqual(env.approve()[0], 0)
+        env.tasks_file("add-cart").write_text(TASKS_DONE_1)
+        (env.root / "shop" / "cart.py").write_text("def total(items):\n    return sum(items) + 0\n")
+        return env
+
+    def test_scope_check_sees_files_committed_since_the_approval(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = self.in_git(tmp)
+            commit(tmp, "the change, all inside its affected areas")
+            codes = env.codes(4)
+            self.assertNotIn("CHG001", codes)
+            self.assertNotIn("CHG002", codes)
+            (env.root / "shop" / "stray.py").write_text("z = 1\n")
+            commit(tmp, "a file outside the affected areas")
+            rc, out = env.run("--gate", "4")
+            self.assertEqual(rc, 1)
+            self.assertIn("CHG001", out)
+            self.assertIn("shop/stray.py", out)
+            self.assertNotIn("shop/cart.py", out)
+            self.assertEqual(env.run("--archive", "--ir-open", "0")[0], 1)
+            (env.root / "shop" / "stray.py").unlink()
+            commit(tmp, "take it back")
+            self.assertNotIn("CHG001", env.codes(4))                 # reverted: nothing differs from the start any more
+
+    def test_scope_check_covers_the_first_commit_of_a_repository(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = Env(tmp)
+            git(tmp, "init", "-q")
+            env.add_change("add-cart", DELTA_1, TASKS_OPEN)
+            self.assertEqual(env.approve()[0], 0)
+            self.assertEqual(env.feat("add-cart")["startCommit"], "")
+            env.tasks_file("add-cart").write_text(TASKS_DONE_1)
+            (env.root / "shop" / "stray.py").write_text("z = 1\n")
+            commit(tmp, "the first commit")
+            self.assertIn("shop/stray.py", env.run("--gate", "4")[1])
+
+    def test_commits_that_came_from_the_default_branch_are_not_blamed_on_the_change(self):
+        for update in (("merge", "-q", "--no-edit", "main"), ("rebase", "-q", "main")):
+            with self.subTest(update[0]), tempfile.TemporaryDirectory() as tmp:
+                env = self.in_git(tmp, branch="add-cart")
+                commit(tmp, "the change")
+                git(tmp, "checkout", "-q", "main")
+                (env.root / "shop" / "colleague.py").write_text("c = 1\n")
+                commit(tmp, "a colleague's work")
+                git(tmp, "checkout", "-q", "add-cart")
+                git(tmp, *update)
+                self.assertTrue((env.root / "shop" / "colleague.py").exists())
+                self.assertNotIn("CHG001", env.codes(4))
+                (env.root / "shop" / "stray.py").write_text("z = 1\n")
+                commit(tmp, "outside the affected areas")
+                out = env.run("--gate", "4")[1]
+                self.assertIn("shop/stray.py", out)
+                self.assertNotIn("colleague.py", out)
+
+    def test_files_of_a_change_that_was_archived_meanwhile_are_its_own(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = self.in_git(tmp)
+            billing = DELTA_1.replace("checkout", "billing").replace("-1 |", "-11 |").replace("-2 |", "-12 |").replace("Q-11", "Q-1")
+            env.add_change("add-invoice", billing, TASKS_OPEN.replace("FR-1, FR-2, AC-1, AC-2", "FR-11, FR-12, AC-11, AC-12"),
+                           cap="billing", design=DESIGN.replace("shop/cart.py", "shop/invoice.py"))
+            rc, out = env.approve("add-invoice")
+            self.assertEqual(rc, 0, out)
+            commit(tmp, "both changes in one branch")
+            self.assertIn("shop/cart.py", env.run("--gate", "4", "--change", "add-invoice")[1])
+            self.assertEqual(env.run("--archive", "--ir-open", "0", "--change", "add-cart")[0], 0)
+            commit(tmp, "archive add-cart")
+            self.assertNotIn("CHG001", env.codes(4, "add-invoice"))
+
+    def test_scope_check_says_when_it_cannot_see_the_commits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = self.in_git(tmp)
+            self.assertNotIn("CHG002", env.codes(4))
+            for start in (None, "0" * 40):                            # approved by an older version; a commit that is not in this clone
+                env.reload()
+                feat = env.state["changes"]["add-cart"]
+                feat.pop("startCommit", None)
+                if start:
+                    feat["startCommit"] = start
+                env.save()
+                rc, out = env.run("--gate", "4")
+                self.assertIn("CHG002 warning", out)
+                self.assertIn("only uncommitted files", out)
+
+    def test_approving_again_does_not_move_the_start_of_the_scope_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = self.in_git(tmp)
+            start = env.feat("add-cart")["startCommit"]
+            commit(tmp, "work in progress")
+            self.assertEqual(env.approve()[0], 0)
+            self.assertEqual(env.feat("add-cart")["startCommit"], start)
+
     def test_the_state_file_does_not_grow_with_tests_or_finished_changes(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = Env(tmp)
@@ -745,7 +874,7 @@ class GitTests(unittest.TestCase):
             stub = env.feat("add-cart")                              # what is left of a finished change is a small stub
             self.assertEqual(stub["phase"], "archived")
             self.assertIn("archivedAs", stub)
-            for gone in ("spec", "gates", "baselineTests", "amendments"):
+            for gone in ("spec", "gates", "baselineTests", "amendments", "startCommit", "archivedSince"):
                 self.assertNotIn(gone, stub)
             self.assertIn("approved", env.run("--list")[1])         # and list still reads it
 

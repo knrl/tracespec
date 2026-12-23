@@ -164,6 +164,19 @@ class TaskSymbolTests(unittest.TestCase):
             self.assertIn("files: shop/cart.py", line)
             self.assertIn("1 symbol(s) in 1 file(s)", out)
 
+    def test_a_task_that_starts_before_there_is_any_code_records_its_symbols(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = Env(tmp)
+            (env.root / "shop" / "cart.py").unlink()
+            env.add_change("add-cart", DELTA_1, TASKS_OPEN)
+            self.assertEqual(env.approve()[0], 0)
+            self.assertIn("0 code symbols", env.run("--task-start", "T-1")[1])
+            (env.root / "shop" / "cart.py").write_text("def total(items):\n    return 0\n")
+            rc, out = env.run("--task-done", "T-1")
+            self.assertEqual(rc, 0, out)
+            self.assertNotIn("warning", out)
+            self.assertIn("shop/cart.py::total", env.tasks_file("add-cart").read_text())
+
     def test_task_done_without_a_start_warns(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = Env(tmp)
@@ -391,6 +404,7 @@ class HookTests(unittest.TestCase):
                 self.assertIn("--sync --quiet", text)
                 self.assertTrue(text.rstrip().endswith("# tracespec:end"))
                 self.assertIn("|| true", text)
+                self.assertIn(f'"{Path(sys.executable).as_posix()}" "', text)     # the Python that installed it, not a bare "python"
 
     def test_no_git_no_hooks(self):
         with tempfile.TemporaryDirectory() as tmp:

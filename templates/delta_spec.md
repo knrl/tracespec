@@ -6,6 +6,7 @@ Purpose: <<only for a NEW capability: one sentence, at least 20 characters, sayi
 > `check.py --next-id FR|NFR|AC|NG`. IDs are project-wide and never reused.
 > A MODIFIED row carries the **full new text** of the row, with the same ID. A REMOVED row gives the reason and what
 > callers do instead. Delete a rule's criteria in the same change, or modify them so they no longer cover it.
+> Write a pipe inside a cell as `\|`; a bare one starts a new column and is refused.
 > Every rule needs at least one criterion once the change is merged. Each test name carries its AC number.
 
 ## ADDED

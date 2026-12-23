@@ -5,7 +5,7 @@
 The mappings are stored in a binary graph (`trace.db` per capability, plus the live layer), so nobody reads them by hand. This is how a person, or you, asks them. Use it whenever the developer asks "what does X cover", "which tests protect Y", "why does this code exist", "what was built for ticket Z", "what breaks if I change this".
 
 ## Do
-Turn the question into a target and run `python <skill folder>/tools/check.py <project root> --trace <target>`:
+Turn the question into a target and run `check.py <project root> --trace <target>`:
 
 | The developer asks | Target | Example |
 |---|---|---|

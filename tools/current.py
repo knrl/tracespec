@@ -16,7 +16,7 @@ from pathlib import Path
 
 import store
 import symbols
-from common import classify, file_hash, walk_files
+from common import classify, criterion_result, file_hash, walk_files
 
 
 # A file whose modification time is within this window of the moment it was cached may have been written again, with the same
@@ -106,7 +106,8 @@ def take_snapshot(project: Path, layout: dict, task: str) -> int:
     rows = [(task, i, s["hash"]) for i, s in syms.items() if classify(s["path"], layout) == "code"]
     with store.cache(project) as c:
         c.execute("DELETE FROM snapshot WHERE task=?", (task,))
-        c.executemany("INSERT INTO snapshot VALUES (?, ?, ?)", rows)
+        # the empty row marks that the task was started, also when there is no code yet
+        c.executemany("INSERT INTO snapshot VALUES (?, ?, ?)", [(task, "", ""), *rows])
     return len(rows)
 
 
@@ -129,11 +130,34 @@ def drop_snapshot(project: Path, task: str) -> None:
         c.execute("DELETE FROM snapshot WHERE task=?", (task,))
 
 
+def has_snapshot(project: Path, task: str) -> bool:
+    with store.cache(project) as c:
+        return c.execute("SELECT 1 FROM snapshot WHERE task=? LIMIT 1", (task,)).fetchone() is not None
+
+
+# ---- notes: which checks of a change passed, and for which version of the files ----------------------------
+
+def note(project: Path, key: str, value: str) -> None:
+    with store.cache(project) as c:
+        c.execute("INSERT OR REPLACE INTO note VALUES (?, ?)", (key, value))
+
+
+def noted(project: Path, key: str) -> str | None:
+    with store.cache(project) as c:
+        row = c.execute("SELECT value FROM note WHERE key=?", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def drop_notes(project: Path, change: str) -> None:
+    with store.cache(project) as c:
+        c.execute("DELETE FROM note WHERE key IN (?, ?, ?)", tuple(f"{change}:{k}" for k in ("gate3", "gate4", "strength")))
+
+
 # ---- test runs, and when they go stale ---------------------------------------------------------------------
 
-def record_run(project: Path, cases: list[dict], basis: dict[str, list[str]]) -> None:
+def record_run(project: Path, cases: list[dict], basis: dict[str, list[str]], known=()) -> None:
     """Store the result of a run per acceptance criterion, with the hash of every node it depends on at that moment.
-    basis: criterion -> the test and code nodes linked to it in the baseline."""
+    basis: criterion -> the test and code nodes linked to it in the baseline. known: layout.knownFailing."""
     syms, files = current_symbols(project), current_files(project)
     by_ac: dict[str, list[dict]] = {}
     for case in cases:
@@ -145,8 +169,7 @@ def record_run(project: Path, cases: list[dict], basis: dict[str, list[str]]) ->
         c.execute("DELETE FROM acrun")
         c.execute("DELETE FROM acbasis")
         for ac in sorted(set(by_ac) | set(basis)):
-            live = [x for x in by_ac.get(ac, []) if x["status"] != "skip"]
-            status = ("NO TEST" if not live else "FAIL" if any(x["status"] in ("fail", "error") for x in live) else "PASS")
+            status = criterion_result(by_ac.get(ac, []), known)
             c.execute("INSERT INTO acrun VALUES (?, ?, ?, ?)", (ac, status, json.dumps([x["name"] for x in by_ac.get(ac, [])]), now))
             for node in basis.get(ac) or [WHOLE_TREE]:     # a criterion of a change in flight has no baseline yet
                 h = hash_now(node, syms, files)

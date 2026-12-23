@@ -13,7 +13,7 @@ import hashlib
 import re
 from pathlib import Path
 
-from common import ID_RE, specs_dir
+from common import ID_RE, read_document, specs_dir, split_cells, table_row
 
 OPS = ("ADDED", "MODIFIED", "REMOVED")
 MIN_COLS = {"rules": 3, "criteria": 4, "nongoals": 3}      # ID | Rule | Source;  ID | Covers | Given/When/Then | Source
@@ -33,10 +33,6 @@ def table_of(i: str) -> str | None:
     return None
 
 
-def cells_of(line: str) -> list[str]:
-    return [c.strip() for c in line.strip().strip("|").split("|")]
-
-
 def row_hash(cells: list[str]) -> str:
     text = "|".join(" ".join(c.split()) for c in cells)
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
@@ -54,12 +50,19 @@ def parse_deltas(text: str, default_cap: str | None = None) -> tuple[list[dict],
 
     A heading 'Capability: <name>' sets the capability (a file under specs/<name>/ sets it by default). A heading whose
     first word is ADDED, MODIFIED or REMOVED sets the operation; a heading of level 1 or 2 that is neither ends it.
-    Rows are table rows whose first cell is an FR, NFR, AC or NG ID."""
+    Rows are table rows whose first cell is an FR, NFR, AC or NG ID; `cols` is the width of their table's header (None without one)."""
     rows: list[dict] = []
     purposes: dict[str, str] = {}
     cap, op = default_cap, None
+    header, cols = 0, None
     for line in text.replace("\r\n", "\n").split("\n"):
         s = line.strip()
+        if not s.startswith("|"):
+            header, cols = 0, None
+        elif SEP.match(line):
+            cols = header or None
+        else:
+            header = len(split_cells(line))
         if s.startswith("#"):
             level = len(s) - len(s.lstrip("#"))
             title = s.lstrip("#").strip()
@@ -80,10 +83,10 @@ def parse_deltas(text: str, default_cap: str | None = None) -> tuple[list[dict],
                 purposes[cap] = m.group(1).strip()
                 continue
         if op and s.startswith("|") and not SEP.match(line):
-            cells = cells_of(line)
+            cells = split_cells(line)
             first = cells[0].strip("*` ")
             if ID_RE.fullmatch(first) and table_of(first):
-                rows.append({"cap": cap, "op": op, "id": first, "cells": [first] + cells[1:]})
+                rows.append({"cap": cap, "op": op, "id": first, "cells": [first] + cells[1:], "cols": cols})
     return rows, purposes
 
 
@@ -113,7 +116,7 @@ def parse_living(text: str) -> dict:
             cap["purpose"] = m.group(1).strip()
             continue
         if section and s.startswith("|") and not SEP.match(line):
-            cells = cells_of(line)
+            cells = split_cells(line)
             first = cells[0].strip("*` ")
             if ID_RE.fullmatch(first):
                 cap[section][first] = [first] + cells[1:]
@@ -121,8 +124,7 @@ def parse_living(text: str) -> dict:
 
 
 def _rows_md(cap: dict, table: str) -> list[str]:
-    return ["| " + " | ".join(c.replace("|", "/") for c in cap[table][i]) + " |"
-            for i in sorted(cap[table], key=id_key)]
+    return [table_row(cap[table][i]) for i in sorted(cap[table], key=id_key)]
 
 
 def render_living(name: str, cap: dict) -> str:
@@ -146,7 +148,7 @@ def load_living(project: Path) -> dict[str, dict]:
         for d in sorted(root.iterdir()):
             f = d / "spec.md"
             if d.is_dir() and f.is_file():
-                out[d.name] = parse_living(f.read_text(encoding="utf-8"))
+                out[d.name] = parse_living(read_document(f))
     return out
 
 
@@ -198,6 +200,11 @@ def merge(cap: dict | None, rows: list[dict], change: str, purpose: str | None) 
         need = 2 if op == "REMOVED" else MIN_COLS[table]
         if len(cells) < need:
             problems.append(("DELTA008", f"{op} row {i} has {len(cells)} columns; it needs {need}"))
+            continue
+        cols = r.get("cols") or (3 if op == "REMOVED" else need)
+        if any(cells[cols:]):                 # an unescaped | in the text: merging it would cut the row short without a word
+            problems.append(("DELTA008", f"{op} row {i} has {len(cells)} columns, but its table has {cols}: write a | inside a "
+                             "cell as \\|"))
             continue
         if op == "ADDED":
             if i in existing:

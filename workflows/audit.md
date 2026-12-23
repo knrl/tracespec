@@ -5,7 +5,7 @@
 The living specs are only worth anything if edits outside the process are noticed. After every archive the tool writes a **baseline** (`trace.db`): the graph from ticket to code symbol, with a hash of every spec row, symbol and file. The audit compares the project with it. It is **tamper-evident, not tamper-proof**: anyone with write access can rewrite the baseline too. The protection is that the build agents cannot, that the ledger is hash-chained (it holds the hash of the spec and of the database), and that CI plus git history catch the rest.
 
 ## Run it
-`python <skill folder>/tools/check.py <project root> --audit` (add `--no-run` for the hash checks only, `--ci` in a pipeline: exit 1 on any error). `check.py <project root> --view` shows a drift count per capability.
+`check.py <project root> --audit` (add `--no-run` for the hash checks only, `--ci` in a pipeline: exit 1 on any error). `check.py <project root> --view` shows a drift count per capability.
 
 | Finding | Meaning |
 |---|---|
@@ -18,12 +18,13 @@ The living specs are only worth anything if edits outside the process are notice
 The report is grouped by capability: "checkout: shop/cart.py changed; it serves FR-10 and criteria AC-20, AC-21".
 
 ## Look before you edit
-`check.py <project root> --trace <file, file::symbol, or ID>` shows everything linked to it (see [trace.md](trace.md)); `--impact` is the same command. Explore and propose use it for the areas the developer names, so a proposal starts with the affected criteria already listed. `check.py <project root> --view` shows a drift count per capability and how many recorded test results are stale.
+`check.py <project root> --context <file, file::symbol, file:line or ID>...` prints the rules, criteria and tests that a piece of code has to keep; `--trace` shows everything linked to it, up to the ticket (see [trace.md](trace.md)). Explore, propose and quick use it, so the work starts with the affected criteria already listed.
 
 ## Resolve it: nothing is accepted silently
 | Situation | Resolution | What the tool requires |
 |---|---|---|
 | The behaviour really changed | **Propose a change.** Start it from the drift: the capability, the rules and criteria the finding names as MODIFIED rows, the tests to update. | The normal checks, including a failing test for every MODIFIED criterion |
+| It is your own edit, not committed yet: a refactor, or a bug fix with a new test | `check.py <project root> --quick --note "..."` ([quick.md](quick.md)) | The new test fails on the committed code, all tests pass, no test of a criterion was edited |
 | The code or tests changed but the behaviour did not (refactor, a fix inside the rules) | `check.py <project root> --reconfirm <capability or ID>... --note "why the behaviour did not change"` | **Every criterion of the capability has a passing test in a fresh run**, and no spec row changed. It refreshes the hashes, **follows a symbol that was renamed or moved** (same text, new place), unlinks one that is gone and says so, and appends a ledger line. |
 | A living spec was edited by hand | Revert it, or redo the edit through a change. | The audit stays red until one of those happens. A reconfirm refuses while the spec drifted. |
 

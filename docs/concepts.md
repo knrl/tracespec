@@ -46,7 +46,7 @@ criterion's tests must be deleted.
 ## Two agents, who never see each other's work
 
 `tracespec-test-writer` reads the documents and the existing tests, never the code. `tracespec-coder` reads the documents and the
-code, never the tests. A hook (`guard.py`) enforces both, and keeps both away from the protected paths. Tests run only through
+code, never the tests. A hook (`guard.py`) enforces both, and keeps both from writing the protected paths. Tests run only through
 `results.py`, which prints test names, criterion numbers and pass or fail, never test or code text. So when a test passes, the code
 does what the **documents** say, not what the test's author expected the code to do. A third, fresh agent reviews at the end.
 
@@ -59,7 +59,7 @@ test run. At each gate it refuses with a finding code when something is wrong ([
 2. every criterion has a test in the run, and every new test names a criterion;
 3. every added or modified criterion and every design decision is in a task;
 4. a modified criterion has a failing test; nothing fails afterwards; every task is ticked;
-5. no changed file lies outside the change's "Affected areas";
+5. no file changed since the approval, committed or not, lies outside the change's "Affected areas";
 6. the developer overview exists, is complete, and names only components that exist.
 
 ## The trace
@@ -93,7 +93,7 @@ capability passes. A moved or renamed symbol is recognised by its text. The audi
 ## Tiers and approvals
 
 There is one developer approval per change: the proposal. A **small** change (about three rules or fewer, about three files, one
-capability) is one document. Edits to an approved proposal that change no delta row are recorded as **amendments** and need no new
+capability) is one document. Edits to an approved proposal, design or task list that change no delta row are recorded as **amendments** and need no new
 approval; a changed delta row needs a new version approved again. Archive closes automatically when everything is clean.
 
 ## The developer overview

@@ -62,8 +62,9 @@ you give.**
 **5. Apply.** One agent writes tests that must fail first (and the tool checks that they do, for the right reason). A different agent,
 which cannot see those tests, writes the code, one task at a time. After each task the tool ticks the box only when the criteria it
 serves pass. You can leave: a new session resumes at the first unchecked task.
+`check.py . --next` shows where it stands at any time.
 
-**6. Verify and archive.** A fresh agent reviews the work against the documents. Then the tool merges the delta into the living spec,
+**6. Verify and archive.** The tool breaks the new code on purpose to see whether the tests notice, and a fresh agent reviews the work against the documents. Then the tool merges the delta into the living spec,
 writes the trace baseline and a ledger line, and moves the change to the archive. You get one closing report and one file worth
 reading: `docs/features/<change>.md`.
 
@@ -72,7 +73,9 @@ You then read the diff, commit, and open your pull request. TraceSpec never comm
 ## Start smaller, or start by thinking
 
 - **Not sure what to build?** Start with `/tracespec explore <topic>`. It reads your code and thinks with you, and writes nothing.
-- **A tiny change** (about three rules or fewer, one capability): the agent proposes the *small* tier, one document and one approval.
+- **A refactor or a bug fix:** `/tracespec quick <request>`. No documents and no approval; the tool checks that a new test failed before the
+  fix, or that nothing but the structure changed.
+- **A small change** (about three rules or fewer, one capability): the agent proposes the *small* tier, one document and one approval.
 - **A large existing codebase:** you do not document all of it. A capability's spec starts with what your first change adds and grows
   from there. Behaviour that never went through a change simply is not watched yet.
 

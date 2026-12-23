@@ -20,11 +20,13 @@
 | **Non-goal (NG)** | What a capability deliberately does not do. |
 | **Overview** | The one human-facing file per change, `docs/features/<change>.md`. |
 | **Proposal** | `proposal.md`: request, goal, questions and answers, assumptions. What you approve. |
+| **Quick lane** | `/tracespec quick`: a refactor, or a bug fix with a test that failed before, without a proposal. The tool accepts or refuses it. |
 | **Reconfirm** | Re-baselining a capability after a change to code or tests that did not change behaviour; allowed only when every criterion passes. |
 | **Rule (FR / NFR)** | A statement of what the system does (FR) or a limit it respects (NFR). |
 | **Stale** | A recorded test result whose linked symbols or files have changed since the run. |
+| **Strength** | Whether the tests notice wrong code. `--strength` breaks the code on purpose, in a copy, and lists what no test noticed. |
 | **Symbol** | A function, method or class (or an approximate region) with a hash of its own text. The unit a code link points at. |
 | **Task (T)** | One checkbox line in `tasks.md`. Ticked only when the criteria it serves pass. |
 | **Tier** | How much process a change gets: *small* (one document) or *standard*. |
 | **Trace** | The graph from external reference through goal, rule, criterion and test, and from task to code symbol. |
-| **Verify** | Converging code against the documents, an independent review, and writing the overview. |
+| **Verify** | Checking the strength of the tests, converging code against the documents, an independent review, and writing the overview. |

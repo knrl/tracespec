@@ -20,7 +20,7 @@ import current
 import links
 import living
 import store
-from common import classify, fingerprint_text, specs_dir, write_atomic
+from common import classify, criterion_result, fingerprint_text, read_document, specs_dir, write_atomic
 
 LEAF = ("symbol", "test", "file")
 ROW_KINDS = ("rule", "criterion", "nongoal")
@@ -51,10 +51,11 @@ def ledger_lines(project: Path, cap: str) -> list[str]:
 def passing_ids(layout: dict, cases: list[dict] | None) -> set[str]:
     """Criteria with a passing test and no failing test. One failing test that names a criterion is enough to uncover it
     (a test listed in layout.knownFailing is ignored)."""
-    known = set(layout.get("knownFailing") or [])
-    ok = {i for c in (cases or []) if c["status"] == "pass" for i in c["ids"]}
-    bad = {i for c in (cases or []) if c["status"] in ("fail", "error") and c["name"] not in known for i in c["ids"]}
-    return ok - bad
+    by_id: dict[str, list[dict]] = defaultdict(list)
+    for c in cases or []:
+        for i in c["ids"]:
+            by_id[i].append(c)
+    return {i for i, cs in by_id.items() if criterion_result(cs, layout.get("knownFailing") or ()) == "PASS"}
 
 
 def index_path(project: Path) -> Path:
@@ -162,6 +163,51 @@ def changed_files(project: Path) -> list[str] | None:
     return _porcelain_paths(p.stdout, project)
 
 
+def _git(project: Path, *args: str) -> str | None:
+    """The output of a git command run in the project, or None when it fails."""
+    try:
+        p = subprocess.run(["git", "-C", str(project), "-c", "core.quotepath=false", *args], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return p.stdout if p.returncode == 0 else None
+
+
+def head_commit(project: Path) -> str | None:
+    """The commit the project is at, "" when nothing is committed yet, or None when this is not a git repository."""
+    if _git(project, "rev-parse", "--is-inside-work-tree") is None:
+        return None
+    return (_git(project, "rev-parse", "--verify", "-q", "HEAD") or "").strip()
+
+
+def _default_branch_ref(project: Path) -> str | None:
+    """The default branch when another branch is checked out: what it holds was not committed for this change, but arrived by
+    a merge or a rebase. The remote one when there is one, since a local one may hold this change's own commits."""
+    branch = (_git(project, "symbolic-ref", "-q", "--short", "HEAD") or "").strip()
+    remote = (_git(project, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD") or "").strip()
+    names = [remote.split("/", 1)[1]] if "/" in remote else ["main", "master"]
+    if not branch or branch in names:
+        return None
+    for ref in [f"refs/remotes/origin/{n}" for n in names] + [f"refs/heads/{n}" for n in names]:
+        if _git(project, "rev-parse", "--verify", "-q", ref) is not None:
+            return ref
+    return None
+
+
+def committed_files(project: Path, start: str) -> list[str] | None:
+    """Files that commits since `start` ("" for the first commit) changed and that still differ from it, relative to the project.
+    None when git cannot tell, for example because the commit is not in this clone."""
+    exclude = [f"^{r}" for r in (start, _default_branch_ref(project)) if r]
+    out = _git(project, "log", "--no-merges", "--relative", "--name-only", "-M", "--format=", "-z", "HEAD", *exclude, "--", ".")
+    if out is None:
+        return None if start or head_commit(project) else []
+    files = {f.strip("\n") for f in out.split("\0")} - {""}
+    if not start:
+        return sorted(f for f in files if (project / f).exists())
+    diff = _git(project, "diff", "--name-only", "--no-renames", "--relative", "-z", start, "--", ".")
+    return None if diff is None else sorted(files & set(diff.split("\0")))
+
+
 def tick_task(tasks_text: str, tid: str, files: list[str], syms: list[str]) -> str | None:
     """The tasks text with T-n ticked and its files and symbols recorded; None if the task is not found."""
     import tracing
@@ -263,7 +309,7 @@ def audit(project: Path, layout: dict, cases: list[dict] | None) -> list[dict]:
         if not spec_file.is_file():
             out.append(_finding(cap, "DRIFT-SPEC", "error", "spec.md is missing"))
             continue
-        text = spec_file.read_text(encoding="utf-8")
+        text = read_document(spec_file)
         state = living.parse_living(text)
         all_ac |= set(state["criteria"])
         if base is None:
@@ -323,10 +369,10 @@ def capabilities_for(project: Path, names: list[str]) -> tuple[list[str], list[s
     return found, unknown
 
 
-def reconfirm(project: Path, layout: dict, cap_names: list[str], note: str, cases: list[dict]) -> tuple[bool, list[str]]:
+def reconfirm(project: Path, layout: dict, cap_names: list[str], note: str, cases: list[dict], adopt=()) -> tuple[bool, list[str]]:
     """Re-verify capabilities whose code or tests changed but whose behaviour did not.
     Allowed only if the spec is untouched and every criterion has a passing test now. A symbol that was renamed or moved is
-    followed (same text, new place); one that is gone is unlinked and reported."""
+    followed (same text, new place); one that is gone is unlinked and reported. adopt: (new symbol, task) pairs to link."""
     current.sync(project, layout)
     syms, files = current.current_symbols(project), current.current_files(project)
     by_hash: dict[str, str] = {}
@@ -339,7 +385,7 @@ def reconfirm(project: Path, layout: dict, cap_names: list[str], note: str, case
         base = store.read_baseline(project, cap)
         if base is None or not spec_file.is_file():
             return False, [f"{cap}: no baseline to reconfirm against"]
-        text = spec_file.read_text(encoding="utf-8")
+        text = read_document(spec_file)
         state = living.parse_living(text)
         problems = verify_ledger(project, cap, spec_hash(text), base["hash"])
         rows_then = {i: h for i, (k, _t, h) in base["nodes"].items() if k in ROW_KINDS}
@@ -372,6 +418,11 @@ def reconfirm(project: Path, layout: dict, cap_names: list[str], note: str, case
             if now != h:
                 nodes[i] = (kind, t, now)
                 refreshed += 1
+        for sid, task in adopt:
+            if task in nodes and sid in syms and sid not in nodes:
+                nodes[sid] = ("symbol", syms[sid]["kind"], syms[sid]["hash"])
+            if task in nodes and sid in syms:
+                edges.add((sid, task, "built_by"))
         tn, te = links.test_links(project, layout, set(state["criteria"]), syms, files)
         nodes.update(tn)
         edges |= te

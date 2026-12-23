@@ -41,12 +41,13 @@ These are what make a check worth trusting. A pull request that breaks one needs
    a model's say-so. If you are tempted to let an agent "confirm" something, make it a check instead.
 2. **Standard library only.** No dependencies, no network access, no telemetry.
 3. **Every finding code has two tests:** one that triggers it and one that shows the clean case. Add them to `tools/test_flow.py`,
-   `tools/test_trace.py` or `tools/test_basics.py`, whichever fits.
+   `tools/test_trace.py` or `tools/test_basics.py`, whichever fits. `RealEnv` in `tools/test_kit.py` is a project with code and tests that
+   really run.
 4. **The tools write only what they own.** Outside the named commands, `check.py` is read-only. Writes go to `.tracespec/`,
    `docs/features/` and the state file. The agents never write there (`guard.py` enforces it).
 5. **Output is plain ASCII where it can be.** Windows consoles still choke on a stray arrow or dash.
 6. **Be honest about limits.** If a check is approximate, the output and the docs say so.
-7. **Docs change with the code.** A new command or finding code updates `SKILL.md`, `docs/commands.md` and, if users will notice,
+7. **Docs change with the code.** A new command or finding code updates `reference.md` (what the agent looks up), `docs/commands.md` and, if users will notice,
    `CHANGELOG.md`.
 
 ## Where things go
@@ -56,11 +57,16 @@ These are what make a check worth trusting. A pull request that breaks one needs
 | Add a check on proposals and deltas | `check_text`, `check_deltas` and `evaluate` in `tools/check.py`; merge rules in `tools/living.py` |
 | Add a coverage or test check | `check` in `tools/tracing.py` |
 | Change what the audit flags | `audit` and `reconfirm` in `tools/ledger.py` |
+| Change the order of the process, or what `--next` says | `tools/steps.py`; the workflow parts it names in `workflows/*.md` |
+| Change how tests are tested | `tools/strength.py` (which breaks), `tools/sandbox.py` (the copy they run in) |
+| Change what the quick lane accepts | `check` in `tools/quick.py` |
+| Change what Claude is told about covered code | `tools/context.py` |
 | Change the trace graph or its query | `tools/links.py` (building), `tools/graph.py` (query and rendering), `tools/store.py` (storage) |
 | Support another language's symbols | `resolve` in `tools/symbols.py` |
 | Add a stack preset | `detect` in `tools/check.py`, with a case in `DetectTests` (`tools/test_basics.py`) |
 | Change a workflow or a verb | `workflows/*.md`, the verb table in `SKILL.md`, `docs/commands.md` |
 | Change a template | `templates/*.md` (the check reads their table shapes, so run the tests) |
+| Measure whether a change to the process helps | `bench/` |
 | Change the agents | `templates/agents/*.md`; `install.py` renders the hook path into them |
 
 ## Pull requests

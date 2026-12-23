@@ -9,8 +9,10 @@ folder). Which paths are tests, code and protected comes from its `layout` (glob
 matches both tests and code counts as a test.
 
 Both agents: no search that could cover the hidden paths, no recursive listing, and the tests run only through
-results.py (never the test runner itself, check.py or the configured test command).
-Reads the hook event (JSON) on stdin and prints a deny decision, or nothing to allow.
+results.py (never the test runner itself, check.py or the configured test command). A shell command that plainly writes a file
+(a redirection, cp, mv, rm, tee, touch, sed -i, ...) has the same limits as the Write tool.
+Reads the hook event (JSON) on stdin and prints a deny decision, or nothing to allow. When it cannot decide (a broken event or
+state file), it denies.
 
 This is a guard against mistakes, not against an adversary: a shell command can always be written in a way no
 pattern catches. The agents' instructions say the same rules; the guard makes an honest slip fail loudly.
@@ -48,11 +50,16 @@ def deny(reason: str) -> None:
     sys.exit(0)
 
 
+def native(p: str) -> str:
+    """Git Bash on Windows writes C:/x as /c/x."""
+    return re.sub(r"^/([A-Za-z])(?=/|$)", r"\1:", p) if os.name == "nt" else p
+
+
 def locate(cwd: Path, p: str) -> tuple[Path | None, str | None]:
     """The project a path belongs to and the path relative to it (forward slashes, '.' for the project itself)."""
     if not p:
         return None, None
-    path = Path(p)
+    path = Path(native(p))
     if not path.is_absolute():
         path = cwd / path
     path = path.resolve()
@@ -84,6 +91,98 @@ def shell_paths(cmd: str) -> list[str]:
         word = word.split("=")[-1].strip("'\"")
         if word and not word.startswith("-"):
             out.append(word)
+    return out
+
+
+# ---- what a shell command plainly writes -------------------------------------------------------------------
+
+HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([\w.-]+)\1([^\n]*)\n(?:.*?\n)??[ \t]*\2[ \t]*(?=\n|$)", re.S)
+TOKEN = re.compile(r"""(?P<space>[^\S\n]+|\\\n)|(?P<comment>\#[^\n]*)
+    |(?P<dup>\d*[<>]&(?:\d+|-))|(?P<write>(?:\d+|&)?>>?\|?)|(?P<read><+)|(?P<sep>[;|&()`\n]+)
+    |(?P<word>(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s;|&<>()`"'\\])+)|(?P<junk>.)""", re.X | re.S)
+BEFORE_COMMAND = {"sudo", "xargs", "command", "env", "time", "nohup", "exec", "then", "do", "else", "if", "while", "!", "{"}
+COPIES = {"cp", "install", "ln", "rsync", "copy", "copy-item", "cpi"}
+MOVES = {"mv", "move", "move-item", "mi", "ren", "rename-item", "rni"}
+CHANGES_ALL = {"tee", "touch", "rm", "rmdir", "unlink", "shred", "remove-item", "ri", "del", "erase"}
+CHANGES_ONE = {"set-content", "add-content", "clear-content", "out-file", "new-item", "ni"}      # PowerShell: one path, then a value
+
+
+def last_part(p: str) -> str:
+    return re.split(r"[\\/]", p.rstrip("\\/"))[-1]
+
+
+def edited_in_place(args: list[str]) -> list[str]:
+    """The files of a `sed -i` or `perl -pi` command: what is left after the options and the script."""
+    files, script, skip = [], False, False
+    for a in args:
+        if skip:
+            skip = False
+        elif a.startswith("-"):
+            script = script or bool(re.match(r"-[a-zA-Z]*[ef]$|--(expression|file)", a))
+            skip = bool(re.match(r"-[a-zA-Z]*[ef]$|--(expression|file)$", a))
+        else:
+            files.append(a)
+    return files if script else files[1:]
+
+
+def changed_by(words: list[str], cwd: Path) -> list[str]:
+    """The paths one simple command creates, changes or deletes, for the usual file commands."""
+    while words and (words[0] in BEFORE_COMMAND or re.match(r"[A-Za-z_]\w*=", words[0])):
+        words = words[1:]
+    if not words:
+        return []
+    name = last_part(words[0]).lower().removesuffix(".exe")
+    options = words[1:]
+    if name == "git":
+        while options and options[0].startswith("-"):
+            options = options[2:] if options[0] in ("-C", "-c") else options[1:]
+        name, options = (options[0], options[1:]) if options and options[0] in ("rm", "mv") else ("", [])
+    args = [w for w in options if not w.startswith("-")]
+    if name in COPIES | MOVES and len(args) > 1:
+        *sources, dest = args
+        made = [f"{dest}/{last_part(s)}" for s in sources] if (cwd / native(dest)).is_dir() else [dest]
+        return made + (sources if name in MOVES else [])
+    if name in CHANGES_ALL:
+        return args
+    if name in CHANGES_ONE:
+        flagged = [b for a, b in zip(options, options[1:]) if a.lower() in ("-path", "-literalpath", "-filepath")]
+        return flagged or args[:1]
+    if name == "truncate":
+        return [a for a in args if (cwd / native(a)).exists()]
+    if (name == "sed" and any(re.match(r"-[a-zA-Z]*i|--in-place", o) for o in options)
+            or name == "perl" and any(re.match(r"-[a-z]*i", o) for o in options)):
+        return edited_in_place(options)
+    return []
+
+
+def written_paths(cmd: str, cwd: Path) -> list[str]:
+    """The paths a shell command plainly writes: redirections, and the usual commands that create, change, move or delete files,
+    also after a `cd`. Not what a program writes by itself (python -c, a formatter): no pattern can see that."""
+    out: list[str] = []
+
+    def add(paths: list[str]) -> None:
+        for p in paths:                                    # not a variable, nor a device such as /dev/null
+            if p and not p.startswith(("$", "/dev/")) and p.lower() != "nul":
+                out.append(str(cwd / native(os.path.expanduser(p))))
+
+    words: list[str] = []
+    after = ""                                             # the redirection the next word belongs to
+    for m in TOKEN.finditer(HEREDOC.sub(r" \3\n", cmd) + "\n"):
+        kind = m.lastgroup
+        if kind == "word":
+            word = re.sub(r"[\"']", "", m.group())
+            if after == "write":
+                add([word])
+            elif not after and word:
+                words.append(word)
+            after = ""
+        elif kind in ("write", "read"):
+            after = kind
+        elif kind == "sep":
+            add(changed_by(words, cwd))
+            if len(words) == 2 and words[0] in ("cd", "pushd", "Set-Location"):
+                cwd = cwd / native(os.path.expanduser(words[1]))
+            words, after = [], ""
     return out
 
 
@@ -124,6 +223,12 @@ class Rules:
             return (f"{r} is protected: you may not change {', '.join(self.layout['protected'])}. The spec, the state file "
                     "and the project documents change through the main agent and the people who approve them.")
         return None
+
+    def shell_write_denied(self, r: str) -> str | None:
+        """write_denied for a path in a shell command, which can also be a folder with protected files in it."""
+        below = [p for p in map(literal_prefix, self.layout["protected"]) if p and inside(p, r)]
+        return self.write_denied(r) or (f"{r} holds protected files ({', '.join(below)}): you may not change it as a whole."
+                                        if below else None)
 
 
 def main() -> None:
@@ -193,6 +298,11 @@ def main() -> None:
             where, rel = locate(cwd, word)
             if where is not None and rules.hidden_at(rel):
                 deny(f"The command reads {rel}. {rules.why}")
+        for path in written_paths(cmd, cwd):               # the same limits as for the Write tool
+            where, rel = locate(cwd, path)
+            reason = rules.shell_write_denied(rel) if where is not None else None
+            if reason:
+                deny(reason)
         if GIT_SHOWS_CONTENT.search(cmd):
             deny("git commands that print file contents (diff, show, grep, log -p, stash, blame, restore, checkout) could show "
                  f"the hidden files. Use git status, or read the files you may see by name. {rules.why}")
@@ -209,4 +319,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:                                 # noqa: BLE001  a crash (exit 1) would let the call through
+        deny(f"The guard could not check this call, so it was stopped (tracespec): {e}. Do not work around it: stop and report "
+             "this to the main agent.")

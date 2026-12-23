@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from common import overview_path
+from common import overview_path, split_cells
 
 MAX_LINES = 60      # a warning above this: the overview should be read in a minute
 MIN_BODY = 30       # characters of narrative a required section must have
@@ -64,7 +64,7 @@ def component_paths(body: str) -> list[str]:
     for line in body.splitlines():
         if not line.lstrip().startswith("|"):
             continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        cells = split_cells(line)
         if len(cells) < 2 or set(cells[1]) <= set("-: ") or cells[1].lower() == "path":
             continue
         p = cells[1].strip("` ")

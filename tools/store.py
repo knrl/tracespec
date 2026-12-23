@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS symcache(path TEXT PRIMARY KEY, filehash TEXT, resolv
 CREATE TABLE IF NOT EXISTS acrun(ac TEXT PRIMARY KEY, status TEXT, tests TEXT, at TEXT);
 CREATE TABLE IF NOT EXISTS acbasis(ac TEXT, node TEXT, hash TEXT, PRIMARY KEY(ac, node));
 CREATE TABLE IF NOT EXISTS snapshot(task TEXT, node TEXT, hash TEXT, PRIMARY KEY(task, node));
+CREATE TABLE IF NOT EXISTS note(key TEXT PRIMARY KEY, value TEXT);
 """
 
 

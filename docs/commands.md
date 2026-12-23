@@ -5,11 +5,12 @@
 | Command | What it does |
 |---|---|
 | `/tracespec <request>` | Same as `propose`. With no argument it continues the active change. |
+| `/tracespec quick <request>` | A refactor, or a bug fix with a test that fails first. No documents, no approval; the tool accepts or refuses the edit. |
 | `/tracespec explore <topic>` | Read-only thinking partner. Writes nothing unless you ask. |
 | `/tracespec propose <request>` | Discover the project (first time), ask questions, write the change folder, stop for your approval. |
 | `/tracespec apply [change]` | Skeleton, tests that fail first, then code, task by task. Resumable. |
 | `/tracespec update [change]` | Revise the documents: an amendment, or a new version approved again. |
-| `/tracespec verify [change]` | Converge code against documents, independent review, write the overview, readiness report. |
+| `/tracespec verify [change]` | Test strength, converge code against documents, independent review, write the overview, readiness report. |
 | `/tracespec archive [change]` | Merge the delta into the living specs, write the baseline and ledger, move to the archive. |
 | `/tracespec audit` | Find drift in specs, code and tests; resolve it on purpose. |
 | `/tracespec trace <target>` | Ask how something relates to the rest of the graph. |
@@ -23,6 +24,12 @@ you; run it yourself when you want a quick answer. `<project>` is the project ro
 ```
 python check.py <project> [options]
 ```
+
+### What to do next
+
+| Command | Purpose |
+|---|---|
+| `--next [--change NAME]` | Where the change stands and the one next step, with the commands for it. It decides from the files, runs no test and changes nothing, so it is safe to run at any time, also by you. The agent runs it after every step. |
 
 ### Setup and health
 
@@ -41,6 +48,7 @@ python check.py <project> [options]
 | `--change NAME` | A change other than the active one |
 | `--matrix` | Run the tests and print the change's traceability matrix |
 | `--audit [--no-run] [--ci]` | Compare the working tree with the baseline. `--no-run` does the hash checks only. Exit 1 on any error. |
+| `--strength [TARGET] [--limit N]` | Would the tests notice wrong code? Breaks the code of the active change (or of a rule, criterion, file, symbol or capability) one small thing at a time, in a temporary copy, and runs the linked tests. Every break that no test noticed is a warning. Python code only; at most 60 breaks (`--limit`) and about two minutes. Exit 2 with `NOT MEASURED` and the reason when it could not tell. |
 
 ### Commands that write
 
@@ -48,21 +56,24 @@ The tool does the bookkeeping; the build agents cannot write these.
 
 | Command | Purpose |
 |---|---|
-| `--baseline` | Run the suite and record the existing tests and uncommitted files |
-| `--approve change --by NAME --words "..."` | Record the developer's approval of the proposal. Refuses on any error. |
+| `--new NAME [--tier small\|standard] [--title "..."]` | Start a change: its entry in `.tracespec.json`, its folder, and the baseline |
+| `--baseline` | Run the suite and record the existing tests and uncommitted files (`--new` does it too) |
+| `--approve change --by NAME --words "..."` | Record the developer's approval of the proposal, and the commit the scope check starts from. Refuses on any error. |
 | `--approve build --by NAME --words "..."` | Record a build approval (only when asked for) |
-| `--amend --note "..."` | Record an edit of an approved proposal that changed no delta row |
+| `--amend --note "..."` | Record an edit of an approved proposal, design or task list that changed no delta row |
 | `--task-start T-n` / `--task-done T-n` | Bracket a task. `--task-done` ticks it only when its criteria pass, and records the symbols touched. |
 | `--overview` | Create the skeleton of `docs/features/<change>.md` (it never rewrites an existing one) |
 | `--archive --ir-open N` | Close the change. `N` is the number of review findings still open and must be 0. |
-| `--reconfirm <capability or ID>... --note "..."` | Refresh the baseline after a refactor. Every criterion must pass. |
-| `--install-hooks` | Git hooks (post-commit, post-merge, post-checkout) that run `--sync` and never block |
+| `--quick --note "..."` | Accept your uncommitted edit without a proposal and refresh the baseline: a refactor (all tests pass), or a bug fix (a new test fails on the last commit and passes now). Needs git. It refuses an edited test of a criterion, a new test that never failed or names no criterion, older drift, and an edit in the middle of a change. In Python it also says when the tests could not have noticed a slip in the code you edited. |
+| `--reconfirm <capability or ID>... --note "..."` | Refresh the baseline when code or tests changed but the behaviour did not, also for edits that are committed. Every criterion must pass. |
+| `--install-hooks` | Git hooks (post-commit, post-merge, post-checkout) that run `--sync` and never block. Also prints two optional [Claude Code hooks](customization.md#hooks). |
 
 ### Reading
 
 | Command | Purpose |
 |---|---|
 | `--trace TARGET` | Walk the graph (below). `--impact` is an alias. |
+| `--context TARGET...` | Before an edit: the rules, criteria and tests that a file, symbol or line has to keep |
 | `--list`, `--view`, `--show CHANGE [--diff]` | Status views |
 | `--next-id FR\|NFR\|AC\|NG` | The next free ID |
 | `--export FILE [--living]` | Write a matrix as Markdown, on request |
@@ -112,11 +123,11 @@ Warnings never fail a gate. Errors do.
 | SPEC007, SPEC008, SPEC009, SPEC013 | An assumption is still open; a required section is missing; TBD or a placeholder remains; "Affected areas" lists no path |
 | SPEC010 | An approved delta row changed: new version, approve again |
 | SPEC011 | The proposal says Approved but no approval is recorded |
-| SPEC012 | The approved proposal was edited but no delta row changed: record an amendment (a warning, an error at gate 5) |
+| SPEC012 | The approved proposal, design or task list was edited but no delta row changed: record an amendment (a warning, an error at gate 5) |
 | CLR001 | No question was recorded |
 | DELTA001, DELTA002 | ADDED id already exists; MODIFIED or REMOVED id does not |
 | DELTA005, DELTA011 | An ID clashes with another active change, or is used in two capabilities |
-| DELTA006, DELTA008, DELTA009, DELTA012 | A row is outside a `Capability:` heading; a row has too few columns; a new capability has no Purpose; the change has no delta rows |
+| DELTA006, DELTA008, DELTA009, DELTA012 | A row is outside a `Capability:` heading; a row has too few or too many columns (write a pipe inside a cell as `\|`); a new capability has no Purpose; the change has no delta rows |
 | DELTA010 | A living row this change modifies or removes changed after approval (another change was archived) |
 | TIER001 | A small change touches more than three rules (warning) |
 | GATE001 | The proposal is not approved yet |
@@ -127,8 +138,10 @@ Warnings never fail a gate. Errors do.
 | TEST005 | A new test names no criterion |
 | TEST006, TEST007 | A new test already passes (warning); a modified criterion's tests still pass (error) |
 | TEST008 | No baseline of existing tests is recorded (warning) |
-| CHG001, CHG002 | A changed file lies outside "Affected areas"; the scope check was skipped because there is no git repository (a warning) |
+| CHG001, CHG002 | A changed file, uncommitted or committed since the approval, lies outside "Affected areas"; the scope check was skipped because there is no git repository, or it could not see the commits (a warning) |
 | LINK001 | A rule or criterion has no code recorded on its tasks (warning) |
+| STRENGTH001 | `--strength` changed the code and no linked test noticed: a missing test, a case the spec does not mention, or a change nobody could see (warning) |
+| STRENGTH002 | Nobody ran `--strength` for the code and tests as they are now (warning) |
 | REF001, REF002 | An external reference is missing or does not match `refPattern` (only when configured) |
 | OVERVIEW001 ... OVERVIEW007 | The developer overview is missing, lacks a section (purpose, design, key components), is a placeholder or empty, names a component that does not exist, or is too long (a warning above 60 lines) |
 | DRIFT-SPEC, DRIFT-CODE, DRIFT-TEST | The audit: a spec, a linked symbol, or a linked test differs from the baseline |

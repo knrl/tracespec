@@ -24,10 +24,16 @@ What it does that is worth knowing about:
 - **It runs your project's test command.** `check.py` runs the command stored in `.tracespec.json` (`layout.testCmd`) to produce test
   results. Treat `.tracespec.json` like a `Makefile` or a `package.json` script: **do not run TraceSpec in a repository you do not
   trust**, because its state file decides what command runs.
+- **`--strength` and `--quick` run that command on other code than yours:** on code that is broken on purpose, and on the last commit. They
+  do it in a temporary copy, but the tests still reach whatever they reach (a database, a service). Set `"strength": false` in the
+  layout when that is a problem; without it the agent runs `--strength` once per change.
 - **It reads and parses your source files** to find symbols (Python's `ast`, or `ctags` if you installed it).
 - **It can install git hooks** (`--install-hooks`), only when you ask. They run `check.py --sync` and never block.
+  The optional Claude Code hook (`context.py`) puts text from your living specs into Claude's context, so a spec is as trusted as a
+  `CLAUDE.md`.
 - **The agent hooks are a guard, not a sandbox.** `guard.py` stops the test agent and the coder agent from reading each other's files
-  and from writing protected paths. It is built to catch honest mistakes. A shell command can be written in a way no pattern catches,
+  and from writing protected paths, with the file tools or with the usual shell commands (redirections, `cp`, `mv`, `rm`, `sed -i`).
+  When it cannot decide, it refuses. It is built to catch honest mistakes. A shell command can be written in a way no pattern catches,
   and it is not a security boundary against a hostile agent.
 - **The audit is tamper-evident, not tamper-proof.** The ledger and the trace baseline make edits outside the process visible.
   Anyone with write access to the repository can rewrite all of them together. Protect `.tracespec/` with code owners, branch
@@ -39,7 +45,7 @@ That shapes what is and is not a vulnerability here:
 | --- | --- |
 | A spec, template, state file or source file that makes TraceSpec run code other than the configured test command | Running `layout.testCmd` as configured in a repository you chose to run it in |
 | A path in a spec, task line or state file that makes a tool write outside the project | Reading or writing a path you passed to a command yourself |
-| The guard failing to block a plain, documented case (for example a direct read of a hidden path) | A shell command crafted to evade the guard's patterns (a documented limit) |
+| The guard failing to block a plain, documented case (for example a direct read of a hidden path, or a redirection into a protected one) | A shell command crafted to evade the guard's patterns (a documented limit) |
 | A crafted `trace.db` that makes `check.py` execute code or corrupt files | Rewriting `trace.db`, the ledger and the spec together to hide drift (a documented limit) |
 | Leaking file contents or credentials into logs, reports or generated files | Denial of service against your own machine with your own input |
 

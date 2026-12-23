@@ -26,7 +26,7 @@ TraceSpec gets there with three things that spec tools usually leave out:
   by unnoticed.
 - **Less friction.** It works on code that already exists, in any language, with nothing but Python installed.
 
-> **Status: 0.1.0, early.** It works end to end and is tested on Windows and Linux, but the format TraceSpec writes into your project
+> **Status: early (0.x).** It works end to end and is tested on Windows and Linux, but the format TraceSpec writes into your project
 > may still change before 1.0; the [changelog](CHANGELOG.md) says when it does.
 
 ## See it in action
@@ -98,10 +98,11 @@ one short overview of the feature in `docs/features/`. That is the whole loop.
 | You type | What happens |
 |---|---|
 | `/tracespec <request>` | Starts a change: questions, then a proposal for your one approval |
+| `/tracespec quick <request>` | A refactor or a bug fix: no documents, no approval, but the tool checks that the new test failed before |
 | `/tracespec explore <topic>` | Think it through first. Writes nothing. |
 | `/tracespec apply` | Build the approved change: tests first, then code. Resumable. |
 | `/tracespec update` | The plan changed: revise the documents |
-| `/tracespec verify` | Independent review, writes the developer overview |
+| `/tracespec verify` | Would the tests notice wrong code? Then an independent review and the developer overview |
 | `/tracespec archive` | Merge the change into the living specs |
 | `/tracespec audit` | Find code, tests or specs that drifted since |
 | `/tracespec trace <anything>` | Ask how a rule, test, file, function or ticket connects to the rest |
@@ -178,6 +179,7 @@ tests protect this function?"
 ## Why TraceSpec?
 
 - **Proof, not "the agent said it works".** You get a recorded chain you can audit and query afterwards.
+- **Tests that are tested.** For Python, the tool breaks the new code on purpose and shows what no test noticed.
 - **One decision from you.** Answer questions, approve once. Everything else is a check that passes or refuses with a reason.
 
 ## Learn more

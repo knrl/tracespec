@@ -65,6 +65,19 @@ rule FR-1 [checkout]  The total of a cart is the sum of its item prices as a flo
 (see it in [`examples/shop/docs/features`](../examples/shop/docs/features)). It leaves out the rules, criteria and test lists on purpose;
 `--trace` answers those.
 
+## Would the tests notice?
+
+```
+$ check.py . --strength FR-3
+STRENGTH001 warning [agent] shop/cart.py:6: no test of AC-1, AC-3 notices when `subtotal > DISCOUNT_THRESHOLD` becomes
+  `subtotal >= DISCOUNT_THRESHOLD` in `return subtotal * 0.9 if subtotal > DISCOUNT_THRESHOLD else subtotal`
+STRENGTH001 warning [agent] shop/cart.py:1: no test of AC-1, AC-3 notices when `10000` becomes `10001` in `DISCOUNT_THRESHOLD = 10000`
+strength: the tests noticed 4 of 6 deliberate breaks in 5 s
+```
+
+Both say the same: every criterion passes, and still nothing tests an order of exactly 10000. The rule says "over 10000", so the
+code is right today, but nobody would notice if it changed. (It runs the tests, so it needs `pytest`.)
+
 ## Drift: edit a linked function
 
 Edit `total` in `examples/shop/shop/cart.py`, then audit (hash checks only, so no pytest is needed):
@@ -78,8 +91,8 @@ audit: 1 capability, 1 error(s), 0 warning(s) (tests not run)
 ```
 
 Add an unrelated function to the same file instead, and the audit stays clean: links are to symbols, not files. If the edit was a
-refactor that did not change behaviour, `check.py . --reconfirm checkout --note "same behaviour"` re-baselines it, but only when every
-criterion of `checkout` has a passing test.
+refactor that did not change behaviour, `check.py . --quick --note "same behaviour"` accepts it before you commit, and
+`check.py . --reconfirm checkout --note "same behaviour"` afterwards; both only when every criterion of `checkout` has a passing test.
 
 ## Try it yourself
 

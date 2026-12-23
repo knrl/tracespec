@@ -7,6 +7,8 @@ A TraceSpec change maps naturally onto a branch and a pull request:
 1. Create a branch, then `/tracespec propose ...` on it.
 2. Apply, verify and archive. Everything lands in the branch: the code, the tests, the updated living specs, the baseline, the
    archived change and the overview.
+   Committing along the way is fine: the scope check also covers what was committed since the approval, and it leaves out what a merge
+   or rebase brought in from the default branch.
 3. Open the pull request. Reviewers read **`docs/features/<change>.md`** first (purpose, design, key components), then
    the diff. They do not need to read the files under `.tracespec/`; those are for the agents and the tool.
 

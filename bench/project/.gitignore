@@ -1,0 +1,4 @@
+__pycache__/
+.pytest_cache/
+.tracespec-junit.xml
+.tracespec-check.json

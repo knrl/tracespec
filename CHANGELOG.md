@@ -6,12 +6,60 @@ format of what TraceSpec writes into a project; the notes say so when they do.
 
 ## [Unreleased]
 
+### Added
+
+- **`check.py --strength`: would the tests notice wrong code?** It breaks the code of a change on purpose, one small thing at a time, in a
+  temporary copy, and runs the linked tests. A break that no test notices is a warning (`STRENGTH001`), and gate 5 warns when nobody
+  measured the current code (`STRENGTH002`). Python only. `"strength": false` in the layout switches it off, for suites that touch real
+  systems.
+- **`check.py --next`** prints where a change stands and the one next step, from the files. The agent follows it instead of remembering the
+  process, so a new session goes on where the last one stopped.
+- **`check.py --new <name>`** starts a change: its entry in `.tracespec.json` and the baseline of existing tests.
+- **The quick lane: `/tracespec quick`, `check.py --quick`.** A refactor or a bug fix needs no proposal any more. The tool runs the new test on
+  the committed code too and accepts the fix only when it failed there. It refuses everything that changes what the specs promise, and it
+  warns when the tests are too weak to notice a slip in the code you edited (Python).
+- **`check.py --context`** prints the rules, criteria and tests that a file, symbol or line has to keep. An optional Claude Code hook
+  (`--install-hooks` prints it) shows them in every session while Claude reads or edits covered code.
+- **`bench/`**: a benchmark that compares Claude Code with and without TraceSpec on small tasks with hidden tests. No results yet.
+
 ### Changed
 
+- **`SKILL.md` is a third of its size** (8 KB instead of 26 KB). Finding codes, the state file and the trace store moved to `reference.md`, and
+  setting up a project moved to `workflows/discover.md`; both are read only when needed. `returnTo` in the state file is gone: `--next`
+  finds the open step.
+- `DELTA010` (a living row changed after the approval) is reported from gate 2 on, not only from gate 3.
 - **`--trace ... --mermaid` draws layers.** The diagram now runs left to right in columns (request, rules, criteria, tests, tasks,
   code) and is coloured by state: green when a check passes or code and tests match the baseline, amber when something changed or a
   result is stale, red for a gap (a rule with no criterion, a criterion with no test) or a missing, removed or failing item.
   Two real examples are in the README and in `docs/how-it-works.md`.
+- **The approval covers the task list in `tasks.md`.** Adding, removing or rewording a task after the approval gives `SPEC012` until it is
+  recorded with `--amend`. Ticks, recorded files and notes are progress and do not count. Changes approved by an older version are
+  not affected.
+- **Tests that share a short name are told apart.** `pkg_a.test_x::test_ok` and `pkg_b.test_x::test_ok` were one test to the checker, so a new
+  test without a criterion could pass as an existing one. The baseline now records full names, and findings show the full name when
+  the short one is ambiguous. `knownFailing` accepts both, but an ambiguous short name no longer excuses a test: use the full name.
+- `--install-hooks` writes the Python that ran it into the git hooks, not a bare `python` that many systems do not have. Run it again to
+  update hooks that are already installed.
+
+### Fixed
+
+- **The scope check (`CHG001`) also sees commits.** It looked at uncommitted files only, so committing a file outside "Affected areas" hid
+  it. The first approval now records the commit it started from. Commits that a merge or rebase brought in from the default branch, and
+  the files of another change archived meanwhile, are left out. When the commits cannot be seen, `CHG002` says so.
+- **A pipe in a table cell no longer corrupts a rule or criterion.** `\|` is read and written as a pipe, up to the living spec. A bare pipe, which
+  used to cut the row short without a word, is refused (`DELTA008`).
+- `knownFailing` means the same everywhere. `--task-done` and `--audit` ignored a listed test, but gate 4 still failed its criterion
+  (`TEST004`) and `--trace` showed it as failing.
+- A document that is not UTF-8 is named in a message (exit 2) instead of a traceback.
+- A task that starts before there is any code records the symbols it creates. It used to say that `--task-start` was missing.
+- Archiving a second change with the same name on the same day gets its own folder, not one inside the first.
+
+### Security
+
+- The guard hook refuses the call when it cannot read `.tracespec.json` (for example, during a merge conflict). It used to crash, which let
+  the call through.
+- The guard hook applies the limits of the Write tool to shell commands that plainly write a file: redirections, `cp`, `mv`, `rm`, `tee`,
+  `touch`, `sed -i` and the like. Before, `echo x > .tracespec.json` went through. What a program writes by itself is still not seen.
 
 ## [0.1.1] - 2026-11-25
 

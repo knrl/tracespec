@@ -14,7 +14,7 @@ from pathlib import Path
 import current
 import living
 import store
-from common import ID_RE, specs_dir
+from common import ID_RE, cell_text as esc, specs_dir
 
 KIND_ORDER = {"ref": 0, "goal": 1, "question": 1, "assumption": 1, "open": 1, "rule": 2, "nongoal": 2, "criterion": 3,
               "design": 3, "test": 4, "task": 4, "symbol": 5, "file": 5}
@@ -300,9 +300,6 @@ def to_mermaid(g: Graph, now: Now, shown: set[str]) -> str:
 
 def living_matrix(g: Graph, now: Now, caps: dict[str, dict]) -> str:
     """Markdown of every capability: rule -> criteria -> tests -> code -> last result. A snapshot of the live graph, on request."""
-    def esc(text: str) -> str:
-        return (text or "").replace("|", "/").replace("\n", " ").strip()
-
     out = ["# Living traceability matrix", "",
            "Exported by `check.py --export --living` from the trace store. It is a snapshot: ask `check.py --trace` for the live answer.", ""]
     for cap in sorted(caps):

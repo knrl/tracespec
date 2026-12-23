@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from common import ID_RE
+from common import ID_RE, cell_text, criterion_result, split_cells, table_row
 
 RULE = ("FR-", "NFR-")
 TASK_LINE = re.compile(r"^\s*[-*]\s*\[( |x|X)\]\s+(T-\d+)\b(.*)$")
@@ -27,10 +27,6 @@ def id_key(i: str) -> tuple[str, int]:
 
 # ---- tables and tasks --------------------------------------------------------------------------------------
 
-def _cells(line: str) -> list[str]:
-    return [c.strip() for c in line.strip().strip("|").split("|")]
-
-
 def named_rows(text: str) -> dict[str, dict[str, str]]:
     """ID -> {lower-case column header: cell}, for every table row whose first cell is an ID."""
     out: dict[str, dict[str, str]] = {}
@@ -40,10 +36,10 @@ def named_rows(text: str) -> dict[str, dict[str, str]]:
         if not line.lstrip().startswith("|") or sep.fullmatch(line):
             continue
         if n + 1 < len(lines) and sep.fullmatch(lines[n + 1]):
-            headers = [h.lower() for h in _cells(line)]
+            headers = [h.lower() for h in split_cells(line)]
             m = n + 2
             while m < len(lines) and lines[m].lstrip().startswith("|"):
-                cells = _cells(lines[m])
+                cells = split_cells(lines[m])
                 first = cells[0].strip("*` ")
                 if ID_RE.fullmatch(first):
                     out[first] = {headers[k] if k < len(headers) else f"col{k}": c for k, c in enumerate(cells)}
@@ -108,6 +104,11 @@ def normalize_tasks(text: str) -> str:
     return "\n".join(out)
 
 
+def task_lines(text: str | None) -> str:
+    """Only the task lines, without ticks, files and symbols: the part of tasks.md that the approval covers."""
+    return "\n".join(l for l in normalize_tasks(text or "").split("\n") if TASK_LINE.match(l))
+
+
 # ---- the model ---------------------------------------------------------------------------------------------
 
 def effective_spec(caps_after: dict[str, dict], design_text: str) -> str:
@@ -115,16 +116,17 @@ def effective_spec(caps_after: dict[str, dict], design_text: str) -> str:
     in the shape named_rows reads."""
     out = ["| ID | Rule | Source |", "|---|---|---|"]
     for cap in caps_after.values():
-        out += ["| " + " | ".join(c) + " |" for c in cap["rules"].values()]
+        out += [table_row(c) for c in cap["rules"].values()]
     out += ["", "| ID | Covers | Given / When / Then | Source |", "|---|---|---|---|"]
     for cap in caps_after.values():
-        out += ["| " + " | ".join(c) + " |" for c in cap["criteria"].values()]
+        out += [table_row(c) for c in cap["criteria"].values()]
     return "\n".join(out) + "\n\n" + (design_text or "")
 
 
 def build(spec: str, tasks: str | None, cases: list[dict] | None, baseline: list[str] | None,
-          ops: dict[str, str] | None = None, other_ac: set[str] | None = None) -> dict:
-    """Everything the checks and the matrix need, from the documents and (if tests ran) the results."""
+          ops: dict[str, str] | None = None, other_ac: set[str] | None = None, known=()) -> dict:
+    """Everything the checks and the matrix need, from the documents and (if tests ran) the results. baseline holds the full names
+    of the tests that existed before the change; known is layout.knownFailing."""
     ops = ops or {}
     other_ac = other_ac or set()      # criteria of capabilities this change does not touch
     srows = named_rows(spec)
@@ -150,7 +152,7 @@ def build(spec: str, tasks: str | None, cases: list[dict] | None, baseline: list
                     tests_of[a].append(c)
                 elif a not in other_ac:
                     unknown_ac.setdefault(a, []).append(c["name"])
-            if base is not None and c["name"] not in base and not acs:
+            if base is not None and c.get("full", c["name"]) not in base and not acs:
                 new_without_ac.append(c["name"])
         for a, cs in tests_of.items():
             if cs and all(c["status"] == "skip" for c in cs):
@@ -159,12 +161,7 @@ def build(spec: str, tasks: str | None, cases: list[dict] | None, baseline: list
     def ac_result(a: str) -> str:
         if cases is None:
             return "not run"
-        live = [c for c in tests_of[a] if c["status"] != "skip"]
-        if not live:
-            return "NO TEST"
-        if any(c["status"] in ("fail", "error") for c in live):
-            return "FAIL"
-        return "PASS"
+        return criterion_result(tests_of[a], known)
 
     def req_result(q: str) -> str:
         acs = req_acs[q]
@@ -251,8 +248,7 @@ def check(model: dict, gate: int, tasks_exist: bool, baseline_known: bool, add) 
 
 # ---- the matrices ------------------------------------------------------------------------------------------
 
-def esc(text: str) -> str:
-    return (text or "").replace("|", "/").replace("\n", " ").strip()
+esc = cell_text
 
 
 def matrix(model: dict, title: str, spec_version: str, run_info: str) -> str:
