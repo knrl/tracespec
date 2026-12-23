@@ -7,6 +7,7 @@ import test_flow
 
 RUNNER = '''\
 import glob, importlib.util, os, sys, xml.sax.saxutils as x
+sys.dont_write_bytecode = True      # the tests edit a file twice in one second, at one size: Python would run the old bytecode
 sys.path.insert(0, os.getcwd())
 rows = []
 for path in sorted(glob.glob("tests/test_*.py")):
