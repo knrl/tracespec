@@ -226,6 +226,62 @@ class FilesTests(BriefCase):
         self.assertIn("and 1 more", read)
 
 
+class CallersTests(BriefCase):
+    """Who calls the changed code, so that the reviewer need not search for it."""
+
+    LINE = "Callers of the changed code, found by name: "
+
+    def test_the_reviewer_is_told_who_calls_the_changed_code(self):
+        self.env.write("shop/checkout.py", "from shop.cart import total\n\n\ndef pay(items):\n    return total(items)\n\n\n"
+                                           "def later():\n    # total(1) in a comment is no call\n    return subtotal()\n")
+        self.documents()
+        callers = self.line(self.LINE, self.review())
+        self.assertIn("shop/checkout.py::pay (total)", callers)
+        self.assertNotIn("later", callers)
+        self.assertNotIn("shop/cart.py::total", callers)              # the changed code itself
+        self.assertNotIn("tests/", callers)
+
+    def test_the_word_that_a_call_spells(self):
+        import links
+        for name, word in (("Cart.total", "total"), ("Cart.__init__", "Cart"), ("total#2", "total"), ("@function total(items) {", "total"),
+                           ("@public int total(int a) {", "total"), ("@export const total = (items) => {", "total"),
+                           ("@public class Cart {", "Cart"), ("@func (c *Cart) Total(a int) int {", "Total"), ("@func Total() {", "Total"),
+                           ("@pub(crate) fn total(a: u32) -> u32 {", "total"), ('@@GetMapping("/x") public String find(', "find"),
+                           ("@app.get('/cart', (req, res) => {", ""), ("@fun <T> wrap(item: T) {", "wrap"), ("@async function * pages() {", "pages"), ("@List<T> wrap<T>(T item) {", "wrap"), ("<module>", ""), ("@if (x) {", "")):
+            self.assertEqual(links.spoken(name), word, name)
+
+    def test_callers_of_a_method_that_name_its_class_come_first(self):
+        import common, current, links
+        self.env.write("shop/cart.py", "class Cart:\n    def get(self, key):\n        return key\n")
+        self.env.write("shop/aaa.py", "def other(d):\n    return d.get(1)\n")
+        self.env.write("shop/zzz.py", "from shop.cart import Cart\n\n\ndef real(c):\n    return Cart().get(1)\n")
+        layout, _ = common.layout_of(self.env.root)
+        current.sync(self.env.root, layout)
+        found = links.callers(self.env.root, layout, {"shop/cart.py::Cart.get"})
+        self.assertEqual([f.split(" ")[0] for f in found], ["shop/zzz.py::real", "shop/aaa.py::other"])
+
+    def test_a_star_that_is_not_a_comment(self):
+        import common, current, links
+        self.env.write("shop/cart.c", "int compute(int a) {\n  return a;\n}\n")
+        self.env.write("shop/use.c", "void use(int *p) {\n  *p = compute(2);\n}\n")
+        layout = dict(common.layout_of(self.env.root)[0], code=["shop/**"])
+        current.sync(self.env.root, layout)
+        symbol = [s for s in current.current_symbols(self.env.root) if s.startswith("shop/cart.c::")]
+        self.assertEqual(len(links.callers(self.env.root, layout, set(symbol))), 1)
+
+    def test_no_line_when_nothing_calls_it(self):
+        self.documents()
+        self.assertNotIn(self.LINE, self.review())
+
+    def test_of_many_callers_the_rest_is_counted(self):
+        self.env.write("shop/checkout.py", "from shop.cart import total\n" + "".join(
+            f"\n\ndef pay{n:02}(items):\n    return total(items)\n" for n in range(1, 16)))
+        self.documents()
+        callers = self.line(self.LINE, self.review())
+        self.assertEqual(callers.count("shop/checkout.py::"), 12)
+        self.assertIn("and 3 more", callers)
+
+
 class WhatChangedTests(BriefCase):
     """The command that shows the reviewer the change, without a look around first."""
 

@@ -20,8 +20,9 @@ trace down to functions, and an audit for drift after shipping.**
 ## Limits
 
 - The checker proves each criterion has a passing test and that the chain is intact. It cannot prove the criteria are the right ones.
-- A weak test with the right name passes the gates. `--strength` finds many of them by breaking the code on purpose, but only for
-  Python and only with small breaks. For other languages the independent review is the only guard.
+- A weak test with the right name passes the gates. `--strength` finds many of them by breaking the code on purpose, with small
+  breaks only, and outside Python only in operators and values. For Rust, Ruby, PHP and Swift the independent review is the only guard. In an npm workspace the tests can import the
+  original package and not the broken copy; the check then says that the tests pass even when the file cannot be loaded.
 - Whether a sentence is clear cannot be computed. The tool finds a list of vague English words and limits without a criterion, no more.
 - In the quick lane one agent writes the test and the fix. The tool proves that the test failed before and passes now, not that it asks
   for the right thing. When all tests pass but are too weak to notice a slip in the code you edited, the tool warns and does not refuse.

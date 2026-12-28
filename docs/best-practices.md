@@ -110,8 +110,8 @@ They never block. Without them the layer is still refreshed at the start of ever
 
 ## Know the limits
 
-- The checker proves coverage and an intact chain, not that the criteria are right. `--strength` shows weak tests, for Python code only, and
-  it tries a sample of small breaks, not every possible mistake.
+- The checker proves coverage and an intact chain, not that the criteria are right. `--strength` shows weak tests (not for Rust, Ruby,
+  PHP or Swift, and in other languages than Python with fewer kinds of break), and it tries a sample of small breaks, not every possible mistake.
 - No call graph: a change in a callee does not flag its callers.
 - A comment edited inside a function counts as a change to it.
 - Tamper-evident, not tamper-proof: anyone with write access can rewrite the spec, baseline and ledger together. Git history and

@@ -138,6 +138,68 @@ def files_with_tests(project: Path, layout: dict, ac_ids: set[str]) -> list[str]
     return sorted({t.split("::")[0] for t, _ac, _kind in edges})
 
 
+# ---- callers -----------------------------------------------------------------------------------------------
+
+def spoken(name: str) -> str:
+    """The word by which a call names a symbol: of 'Cart.total', 'Cart.__init__' or, without ctags, '@public int total(int a) {'."""
+    if not name.startswith("@"):
+        parts = name.split("#")[0].split(".")
+        word = parts[-2] if len(parts) > 1 and parts[-1] in ("__init__", "constructor") else parts[-1]
+        return word if word.isidentifier() else ""
+    line = re.sub(r"@\w+(?:\([^()]*\))?\s*", "", name[1:])          # the first line of a block, without its annotations
+    for pattern in (r"\b(?:func\b\s*(?:\([^()]*\)\s*)?|fn\s+|fun\s+(?:<[^<>]*>\s*)?|function\b\s*\*?\s*)([A-Za-z_]\w*)",
+                    r"\b(?:class|interface|struct|record)\s+(\w+)", r"\b(?:const|let|var)\s+(\w+)\s*=",
+                    r"(?<![.\w])([A-Za-z_]\w*)\s*(?:<[^<>()]*>)?\("):        # a name after a dot is somebody else's
+        m = re.search(pattern, line)
+        if m:
+            return "" if m.group(1) in ("if", "for", "while", "switch", "catch", "function") else m.group(1)
+    return ""
+
+
+def callers(project: Path, layout: dict, changed: set[str]) -> list[str]:
+    """'path::name (called)' for each place in the code that calls a changed symbol, leaving the changed symbols out. Found by name, so
+    it can name a place that calls something else of that name, and cannot see a call that does not spell the name. For a method, the
+    files that also name its class come first."""
+    syms = current.current_symbols(project)
+    names: set[str] = set()
+    owners: dict[str, set[str]] = defaultdict(set)           # the word of a method -> the classes it belongs to
+    for s in changed & set(syms):
+        word = spoken(syms[s]["name"])
+        if len(word) <= 2:                                   # a shorter one matches too much
+            continue
+        names.add(word)
+        parts = syms[s]["name"].split("#")[0].split(".")
+        if len(parts) > 1 and parts[-1] == word:
+            owners[word].add(parts[-2])
+    if not names:
+        return []
+    call = re.compile(r"(?<![\w$])(" + "|".join(map(re.escape, sorted(names, key=len, reverse=True))) + r")\s*\(")
+    inside: dict[str, list[dict]] = defaultdict(list)        # per file, the smallest symbol first
+    for s in sorted(syms.values(), key=lambda s: s["end"] - s["start"]):
+        inside[s["path"]].append(s)
+    found: dict[str, set[str]] = {}
+    unsure: dict[str, bool] = {}                             # a caller of a method whose class its file does not name
+    for path in sorted(current.current_files(project)):
+        if classify(path, layout) != "code":
+            continue
+        try:
+            text = (project / path).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        defined = {s["start"] for s in inside[path] if spoken(s["name"]) in names}
+        for n, line in enumerate(text.split("\n"), 1):
+            if line.lstrip().startswith(("#", "//", "/*")) or re.match(r"\s*\*(?:\s|/|$)", line) or n in defined:
+                continue
+            for word in call.findall(line):
+                where = next((s["id"] for s in inside[path] if s["kind"] != "file" and s["start"] <= n <= s["end"]), path)
+                if where in changed or re.search(rf"\b(def|class|function|func|fn|fun)\s+{re.escape(word)}\b", line):
+                    continue
+                found.setdefault(where, set()).add(word)
+                sure = not owners.get(word) or any(owner in text for owner in owners[word])
+                unsure[where] = unsure.get(where, True) and not sure
+    return [f"{where} ({', '.join(sorted(found[where]))})" for where in sorted(found, key=unsure.get)]
+
+
 # ---- one change --------------------------------------------------------------------------------------------
 
 def started_with_old(ch: dict) -> bool:

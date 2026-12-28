@@ -309,9 +309,12 @@ def _review(s: Situation, tasks: dict[str, dict], rel: str, title: str, who: str
     """The first review, or the next one. rel: the developer overview; news: what is different since the last review."""
     early = s.feat.get("passedBefore") or []
     files = sorted({f for t in tasks.values() for f in t["files"]})
+    calls = links.callers(s.project, s.layout, {x for t in tasks.values() for x in t["symbols"]})
+    calls = calls[:MAX_FILES] + ([f"and {len(calls) - MAX_FILES} more"] if len(calls) > MAX_FILES else [])
     return Step(title, [
         f"{who} with exactly this, not your own summary (it records its findings itself):",
         *s.hand_over(f"Code of the change: {', '.join(files) or 'see git status'}",
+                     *([f"Callers of the changed code, found by name: {', '.join(calls)}"] if calls else []),
                      *([f"Look at these first, their tests passed before the code was written: {', '.join(early)}"] if early else []), *(news or []),
                      *what_changed(s.project, s.layout, s.feat, s.ch), files=s.reviewed_files()),
         *([f"while it works, write {rel}: its three sections, from the code that was built (## Purpose, ## Design, and ## Key components with the "

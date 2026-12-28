@@ -253,6 +253,21 @@ class NextTests(unittest.TestCase):
         self.env.save()
         self.expect("the layout in .tracespec.json is not complete")
 
+    def test_new_without_a_test_command_writes_nothing(self):
+        self.env.archived_change()
+        self.env.state["layout"]["testCmd"] = []
+        self.env.save()
+        before = (self.env.root / ".tracespec.json").read_bytes()
+        rc, out = self.env.run("--new", "add-x", "--tier", "small", "--go")
+        self.assertEqual(rc, 2, out)
+        self.assertIn("the layout in .tracespec.json is not complete", out)
+        self.assertIn("workflows/discover.md", out)
+        self.assertEqual((self.env.root / ".tracespec.json").read_bytes(), before)
+        self.assertFalse((self.env.root / ".tracespec" / "changes" / "add-x").exists())
+        self.env.state["layout"]["testCmd"] = "pytest -q"                  # a text, not a list: --new names the mistake, as --next does
+        self.env.save()
+        self.assertIn("layout.testCmd has the wrong type", self.env.run("--new", "add-x", "--tier", "small")[1])
+
     def test_no_project(self):
         with tempfile.TemporaryDirectory() as tmp:
             import contextlib
@@ -275,6 +290,13 @@ class ReviewLogTests(unittest.TestCase):
                 "| IR-4 | e |\n| IR-5 | f | follow-up | later |\n## Skipped checks\n| IR-8 | x |\n")
         self.assertEqual(records.open_reviews(text), (["IR-2", "IR-3", "IR-4"], 5))
         self.assertEqual(records.open_reviews(None), ([], 0))
+
+    def test_a_finding_about_a_shift_is_not_taken_for_a_placeholder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "review_log.md"
+            log.write_text("# Review log\n")
+            self.assertEqual(records.add_findings(log, "ST", ["`n << 2` becomes `n >> 2`", "`a << b` is new"]), ["ST-1", "ST-2"])
+            self.assertEqual(records.open_reviews(log.read_text())[0], ["ST-1", "ST-2"])
 
     def test_rows_go_into_the_right_table_of_any_log(self):
         with tempfile.TemporaryDirectory() as tmp:
