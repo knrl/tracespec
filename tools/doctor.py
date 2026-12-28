@@ -172,8 +172,15 @@ def project_checks(project: Path, run: bool) -> list[Check]:
     if err:
         out.append(("FAIL", f"the test command does not work: {err}"))
         return out
+    lost = [c["full"].strip(":") for c in cases if results.not_loaded(c)]
+    if lost:
+        out.append(("FAIL", f"{len(lost)} test file(s) could not be loaded, so their tests stay unseen: {', '.join(lost)}. "
+                            "Repair each file or set up its environment"))
+    cases = [c for c in cases if not results.not_loaded(c)]
     bad = [c for c in cases if c["status"] in ("fail", "error")]
     if not cases:
+        if lost:
+            return out
         out.append(("warn", "the test command ran but found no tests"))
     elif bad:
         out.append(("warn", f"the test command works: {len(cases)} tests, {len(bad)} failing now. Failing tests are recorded by "

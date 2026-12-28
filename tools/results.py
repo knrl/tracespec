@@ -163,9 +163,14 @@ def run_tests(project: Path, layout: dict, verbose: bool = False, extra: list[st
     return cases, None
 
 
+def not_loaded(case: dict) -> bool:
+    """Whether this entry stands for a test file that could not be loaded, not for a test that failed."""
+    return case["status"] == "error" and case["reason"] == "collection failure"      # pytest's words
+
+
 def incomplete(cases: list[dict]) -> str:
     """Why a run may not show every test of the project, or ''."""
-    lost = [c["full"].strip(":") for c in cases if c["status"] == "error" and c["reason"] == "collection failure"]      # pytest's words
+    lost = [c["full"].strip(":") for c in cases if not_loaded(c)]
     if lost:
         return f"{len(lost)} test file(s) could not be loaded: {', '.join(lost[:5])}" + (" ..." if len(lost) > 5 else "")
     if cases and getattr(cases, "code", 0) and all(c["status"] in ("pass", "skip") for c in cases):

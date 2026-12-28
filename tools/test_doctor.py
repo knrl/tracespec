@@ -95,6 +95,26 @@ class DoctorTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("Ready.", text)
 
+    def test_a_test_file_that_cannot_be_loaded_is_a_problem(self):
+        broken = {"full": "tests.test_cart", "name": "tests.test_cart", "status": "error", "reason": "collection failure", "ids": []}
+        failing = {"full": "tests.test_a::test_b", "name": "test_b", "status": "fail", "reason": "AssertionError", "ids": []}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_project(tmp)
+            for cases, warned in (([broken], 0), ([broken, failing], 1)):
+                with mock.patch.object(doctor.results, "run_tests", return_value=(cases, None)):
+                    checks = doctor.project_checks(root, run=True)
+                self.assertIn("1 test file(s) could not be loaded, so their tests stay unseen: tests.test_cart", messages(checks, "FAIL")[0])
+                self.assertEqual(len([m for m in messages(checks, "warn") if "1 tests, 1 failing" in m]), warned)
+                self.assertNotIn("Ready.", doctor.report(checks)[1])
+
+    def test_a_failing_test_alone_is_only_a_warning(self):
+        failing = {"full": "tests.test_a::test_b", "name": "test_b", "status": "fail", "reason": "AssertionError", "ids": []}
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(doctor.results, "run_tests", return_value=([failing], None)):
+                checks = doctor.project_checks(make_project(tmp), run=True)
+            self.assertEqual(messages(checks, "FAIL"), [])
+            self.assertIn("Ready.", doctor.report(checks)[1])
+
     def test_missing_agents_are_a_problem_with_the_fix_named(self):
         with tempfile.TemporaryDirectory() as tmp:
             checks = doctor.doctor(make_project(tmp), Path(tmp) / "none", run=False)

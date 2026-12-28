@@ -26,6 +26,8 @@ format of what TraceSpec writes into a project; the notes say so when they do.
 
 ### Fixed
 
+- **A test file that cannot be loaded is no longer reported like a failing test.** `--doctor` names it as a problem, and the baseline says to
+  repair it or set up its environment instead of suggesting `layout.knownFailing`.
 - **A build agent could copy a folder with hidden files and read the copy.** The guard refuses to copy, move or archive such a folder.
 - **Code written after the review was never reviewed.** When code, a rule or a criterion changes after a review, `--go` asks the same reviewer to
   look at it, and `--archive` refuses until then. The developer can skip it.

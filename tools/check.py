@@ -742,8 +742,10 @@ def record_baseline(project: Path, layout: dict, state: dict, change: str | None
         print(f"WARNING: the list of tests may be incomplete: {lost}. A test that is missing in it looks new later.{hint}")
     for c in bad:
         print(f"FAIL {c['full']} -- {c['reason']}")
-    if bad:
-        print("Ask the developer whether to put these names into layout.knownFailing.")
+    if any(results.not_loaded(c) for c in bad):
+        print("Repair each file that could not be loaded, or set up its environment: its tests stay unseen until then.")
+    if any(not results.not_loaded(c) for c in bad):
+        print("Ask the developer whether to put the names of the failing tests into layout.knownFailing.")
     return 0
 
 
