@@ -5,15 +5,20 @@ something, above all if you need it.
 
 ## Now
 
-1. **Measure the benefit, and lower the cost.** [`bench/`](../bench/README.md) compares Claude Code with and without TraceSpec on small tasks
-   with hidden tests. There is no result yet, only two trial runs of two tasks each: both ways solved nearly all of them, and a TraceSpec session
-   cost four to seven times as much. The bookkeeping has moved from the agent to the tool since then. The next run has to show what that
-   saves, and on which kind of change the rest is worth paying.
+1. **Lighter: fewer tokens and less waiting, with the same control and traceability.** Two trial runs of two tasks each in
+   [`bench/`](../bench/README.md) solved nearly all tasks both ways, and a TraceSpec session cost four to seven times as much. Most of an
+   agent's cost is what it has loaded, read again on every turn. In order:
+   - A second brief to the same agent names only what changed since the first (today it names every document and the diff again).
+   - The reviewer reads the changed functions from the diff (`git diff -W`) and opens a file when it needs more, instead of reading every
+     changed file and the diff.
+   - `bench/` records tokens for each agent, so that a change can be judged by what it saves.
+   - Optional: a cheaper model for the test writer and the coder. The gates decide the same way whatever the model.
+   - To be tried with care: line ranges of the affected symbols in the briefs. A study of such retrieval found gains in some settings and
+     [costs up to 28% higher](https://arxiv.org/abs/2609.30725) in others.
 2. **Languages other than Python.** The test commands for vitest, jest, .NET, Maven and Go have been run on small real projects, by hand; Gradle has
-   not, and CI runs only Python. `--strength` breaks Python code only.
+   not; CI runs Python and one vitest project. `--strength` changes only operators and values outside Python, and does not break Rust, Ruby, PHP or Swift.
 3. **TraceSpec on TraceSpec.** This repository's own changes go through the process. It is the only test of what a benchmark of single tasks
    cannot show: whether living specs and drift checks still help after the tenth change.
-4. **The callers of changed code, for the reviewer.** It is asked to look for harm to existing callers and has to find them itself.
 
 ## When someone needs it
 

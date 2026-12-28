@@ -8,6 +8,12 @@ format of what TraceSpec writes into a project; the notes say so when they do.
 
 ### Added
 
+- `--doctor` warns when an installed agent file differs from the one of this version.
+- **`--strength` also breaks JavaScript, TypeScript, Java, C#, Kotlin, Go, C and C++:** operators and values, never strings or comments.
+  A break that does not build is not counted. For such a change `--go` now runs it, which takes up to about two minutes; `"strength": false`
+  in the layout turns it off.
+- The reviewer's brief names who calls the changed code, found by name, so the reviewer does not have to search for it.
+
 - **A second example project,** [`examples/library`](examples/library): a small change with one document, a bug fix and a refactor.
 - A short recording at the top of the README, and links to TraceSpec's own specs in [Examples](docs/examples.md).
 - **`--new ... --context <file>...`** also prints the rules and criteria that the files you expect to change have to keep.
@@ -33,6 +39,8 @@ format of what TraceSpec writes into a project; the notes say so when they do.
   alone no longer counts as a coding attempt.
 - On Linux with an older Python (seen with 3.10), the guard refused every command with a word of more than 255 characters, such as JSON
   without spaces.
+- `--new` in a project without a test command no longer creates a half-started change: it writes nothing and says to complete the layout.
+- The reviewer's guard no longer refuses its `git -C "<folder>"` command when the folder's name has a word such as `merge`.
 - A change that 0.3.0 started goes on as before: no gate and no review is asked for a second time.
 
 ## [0.3.0] - 2026-12-23

@@ -267,6 +267,36 @@ class CopyTests(unittest.TestCase):
         names = lines["coder"].removeprefix("tools:").replace(",", " ").split()
         self.assertEqual(sorted(names), ["Bash", "Edit", "Glob", "Grep", "PowerShell", "Read", "Write"])
 
+    def test_AC18_the_reviewer_runs_git_in_a_folder_with_a_command_word_in_its_name(self):
+        for folder in ('"/home/me/my merge tool"', "'C:/work/add on/tag 2'", '"/x/pull request"'):
+            for tool in ("Bash", "PowerShell"):
+                with self.subTest(folder, tool=tool):
+                    self.assertEqual(refusal(self.root, "reviewer", tool, command=f"git -C {folder} diff HEAD -- ./new.py"), "")
+                    for write in ("commit -m x", "add .", "checkout -- new.py", "stash"):
+                        self.assertNotEqual(refusal(self.root, "reviewer", tool, command=f"git -C {folder} {write}"), "", write)
+        # the text `git -C ` inside another string or a comment must not hide what follows it
+        quote = '"'
+        cases = [("Bash", 'bash -c "git commit -m x"'), ("Bash", 'git -c user.name="a b" commit -m x'),
+                 ("Bash", 'grep -rn "git -C " . && git commit -am "wip"'),
+                 ("Bash", "grep -rn 'git -C ' . ; git checkout -- new.py ; echo 'x'"),
+                 ("Bash", f"echo 'git -C {quote}'; git commit -m x; echo '{quote}'"),
+                 ("Bash", f"git log --grep='git -C {quote}' -1; git stash; echo {quote}"),
+                 ("Bash", f"# check git -C {quote}\ngit reset --hard\n# {quote}"),
+                 ("Bash", f"cat <<EOF\ngit -C {quote}\nEOF\ngit commit -m x\necho {quote}"),
+                 ("PowerShell", f"Select-String 'git -C {quote}' tools/guard.py; git commit -am {quote}x{quote}"),
+                 ("PowerShell", 'git -C "C:\\x\\" status; git commit -m "a"'),
+                 # quotes that a shell pairs differently: curly quotes and an escape in PowerShell, $'...' and a heredoc in Bash
+                 ("PowerShell", f"git -C {quote}a\u201d; git commit -m x; echo \u201cb{quote}"),
+                 ("PowerShell", "git -C 'a\u2019; git commit -m x; echo \u2018b'"),
+                 ("PowerShell", f"echo {quote}`{quote} git -C {quote}; git commit -m x; echo {quote}`{quote}{quote}"),
+                 ("PowerShell", f"<#\ngit -C {quote} #> git commit -m x; echo {quote}{quote}"),
+                 ("Bash", f"echo $'\\' git -C '; git commit -m x; echo ''"),
+                 ("Bash", f"cat <<EOF\n{quote}\nEOF\necho {quote} git -C {quote}; git commit -m x; echo {quote}{quote}")]
+        cases.append(("PowerShell", f"git -C\n{quote}git commit -m x{quote} | iex"))          # a new line ends the command
+        for tool, command in cases:
+            with self.subTest(command):
+                self.assertNotEqual(refusal(self.root, "reviewer", tool, command=command), "", command)
+
     def test_AC18_the_reviewer_still_changes_no_file(self):
         cart = str(self.root / "shop/cart.py")
         for tool, args in (("Edit", {"file_path": cart, "old_string": "x", "new_string": "y"}), ("Write", {"file_path": cart, "content": "y"}),

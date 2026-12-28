@@ -37,7 +37,7 @@ python check.py <project> [options]
 | Command | Purpose |
 |---|---|
 | `<folder> --init` | Create `.tracespec.json` from what the folder looks like: stack, test and code paths, test command. Never overwrites, and refuses inside an existing project. |
-| `[<project>] --doctor [--no-run]` | Is this machine and project ready? Checks Python 3.10+, git (optional), the version of Claude Code, the three agents and their guard hook (it asks the real hook to read a hidden file and expects a refusal), that the test command exists and, unless `--no-run`, that it runs once and writes a JUnit report. Prints `ok`, `warn` or `FAIL` per check with the fix; exit 1 when anything fails. |
+| `[<project>] --doctor [--no-run]` | Is this machine and project ready? Checks Python 3.10+, git (optional), the version of Claude Code, the three agents (and whether their files are those of this version) and their guard hook (it asks the real hook to read a hidden file and expects a refusal), that the test command exists and, unless `--no-run`, that it runs once and writes a JUnit report. Prints `ok`, `warn` or `FAIL` per check with the fix; exit 1 when anything fails. |
 
 ### Checks
 
@@ -49,7 +49,7 @@ python check.py <project> [options]
 | `--change NAME` | A change other than the active one |
 | `--matrix` | Run the tests and print the change's traceability matrix |
 | `--audit [--no-run] [--ci]` | Compare the working tree with the baseline. `--no-run` does the hash checks only. Exit 1 on any error. |
-| `--strength [TARGET] [--limit N]` | Would the tests notice wrong code? Breaks the lines that the active change wrote or edited (with a target: all code of that rule, criterion, file, symbol or capability) one small thing at a time, in a temporary copy, and runs the linked tests. Every break that no test noticed is a warning. Python code only; at most 60 breaks (`--limit`) and about two minutes. Exit 2 with `NOT MEASURED` and the reason when it could not tell. |
+| `--strength [TARGET] [--limit N]` | Would the tests notice wrong code? Breaks the lines that the active change wrote or edited (with a target: all code of that rule, criterion, file, symbol or capability) one small thing at a time, in a temporary copy, and runs the linked tests. Every break that no test noticed is a warning. Python, and in JavaScript, TypeScript, Java, C#, Kotlin, Go, C and C++ operators and values only; at most 60 breaks (`--limit`) and about two minutes. Exit 2 with `NOT MEASURED` and the reason when it could not tell. |
 
 ### Commands that write
 

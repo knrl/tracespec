@@ -1,4 +1,4 @@
-"""`check.py --strength`: would the tests notice if the code were wrong? Standard library only. Python code only.
+"""`check.py --strength`: would the tests notice if the code were wrong? Standard library only. Python and languages with braces.
 
 Coverage says that every criterion has a passing test. It cannot say that the test proves anything. This check breaks the code of a
 change on purpose, one small thing at a time (> becomes >=, a raise disappears, 10000 becomes 10001), in a copy of the project, and
@@ -15,6 +15,7 @@ import re
 import time
 from pathlib import Path
 
+import brace_breaks
 import current
 import sandbox
 from common import classify
@@ -213,31 +214,44 @@ def _only(layout: dict, names: list[str] | None) -> list[str]:
 
 # ---- the check ---------------------------------------------------------------------------------------------
 
+def breakable(path: str) -> bool:
+    return path.endswith((".py", *brace_breaks.SUFFIXES))
+
+
 def measure(project: Path, layout: dict, g, symbols: list[str], limit: int = MAX_BREAKS, budget: float = BUDGET,
             edited: dict[str, set[int] | None] | None = None) -> dict:
     """Break the symbols one thing at a time and run the tests of their criteria. Returns {problem} when nothing could be measured,
-    or {findings, noticed, tried, possible, seconds}. `skipped` lists files that are not Python (or do not parse). edited: path -> the lines
+    or {findings, noticed, tried, possible, seconds, invalid}. `skipped` lists files that cannot be broken (another language, or Python that
+    does not parse). `invalid` counts the breaks of other languages than Python that did not build, or lost tests of the report. edited: path -> the lines
     to break; a file that is not in it, or has None, counts as a whole."""
-    skipped = {s.split("::")[0] for s in symbols if not s.split("::")[0].endswith(".py")}
+    skipped = {s.split("::")[0] for s in symbols if not breakable(s.split("::")[0])}
     serves: dict[tuple[str, str], list[str]] = {}
     for s in symbols:
         path, _, name = s.partition("::")
-        if path.endswith(".py") and name and (project / path).is_file():
+        if breakable(path) and name and (project / path).is_file():
             serves[path, name] = criteria_of(g, s)
     serves = {k: v for k, v in serves.items() if v}
     clean, possible, older = {}, [], []
+    index = current.current_symbols(project)
     for path in sorted({p for p, _n in serves}):
         text = (project / path).read_text(encoding="utf-8", errors="replace")
+        names = [n for p, n in serves if p == path]
         try:
-            found = breaks(text, [n for p, n in serves if p == path])
-            clean[path] = ast.unparse(ast.parse(text.lstrip(chr(0xFEFF))))
+            if path.endswith(".py"):
+                found = breaks(text, names)
+                clean[path] = ast.unparse(ast.parse(text.lstrip(chr(0xFEFF))))
+            else:
+                where = [(n, index[f"{path}::{n}"]["start"], index[f"{path}::{n}"]["end"]) for n in names if f"{path}::{n}" in index]
+                found = brace_breaks.breaks(text, Path(path).suffix, where)
+                clean[path] = text
         except (SyntaxError, ValueError):
             skipped.add(path)
             continue
         lines = (edited or {}).get(path)
         for b in found:
             (possible if lines is None or lines & set(range(b["line"], b["end"] + 1)) else older).append(dict(b, path=path))
-    out = {"skipped": sorted(skipped), "possible": len(possible), "noticed": 0, "tried": 0, "seconds": 0, "findings": [], "untried": []}
+    out = {"skipped": sorted(skipped), "possible": len(possible), "noticed": 0, "tried": 0, "seconds": 0, "findings": [], "untried": [],
+           "invalid": 0}
     if not possible:
         return dict(out, nothing=True, untried=[key(describe(b, [])) for b in older])
     findings = out["findings"]
@@ -250,25 +264,33 @@ def measure(project: Path, layout: dict, g, symbols: list[str], limit: int = MAX
         timeout = max(10.0, 5 + 4 * (time.monotonic() - start))
         if cases is None:
             return dict(out, problem=f"the tests do not run in a copy of the project: {why}")
-        before = {c["full"]: set(c["ids"]) for c in cases if c["status"] == "pass"}
+        def passing(cases: list[dict]) -> set[str]:            # two tests can have one name: it passes only when both do
+            return {c["full"] for c in cases} - {c["full"] for c in cases if c["status"] != "pass"}
+
+        passed = passing(cases)
+        before = {c["full"]: set(c["ids"]) for c in cases if c["full"] in passed}
         proven = {i for ids in before.values() for i in ids}       # a criterion without a passing test is what the gates are for
         serves = {k: [c for c in cs if c in proven] for k, cs in serves.items()}
         if not any(serves.values()):
             return dict(out, problem=f"no test of {', '.join(criteria)} passes in a copy of the project (a file that git ignores may "
                                      "be missing there)")
 
-        def noticed(cs: list[str]) -> bool:
+        def noticed(cs: list[str], path: str) -> bool | None:
+            """True or False, or None when the break did not build: then it says nothing about the tests."""
             wanted = {n for n, ids in before.items() if ids & set(cs)}
-            cases, _why = sandbox.run_tests(project, folder, layout, _only(layout, tests_of(g, cs)), timeout)
-            return cases is None or not wanted <= {c["full"] for c in cases if c["status"] == "pass"}     # None: a crash or a hang
+            cases, why = sandbox.run_tests(project, folder, layout, _only(layout, tests_of(g, cs)), timeout)
+            if not path.endswith(".py") and (why != "timeout" if cases is None else not wanted <= {c["full"] for c in cases}):
+                return None              # a compiler error: no report, or tests that are gone from it (a hang is still a noticed break)
+            return cases is None or not wanted <= passing(cases)     # None: a crash or a hang
 
         unseen, seen = set(), set()
         for path, code in clean.items():                           # first: do the tests run this file at all?
             cs = _by_number(c for (p, _n), x in serves.items() if p == path for c in x)
-            if not cs:
-                continue
-            (folder / path).write_text("raise RuntimeError('broken on purpose')\n", encoding="utf-8")
-            if not noticed(cs):
+            if not cs or not path.endswith(".py") and not any(b["path"] == path for b in possible):
+                continue             # a file of types only has nothing to run
+            (folder / path).write_text("raise RuntimeError('broken on purpose')\n" if path.endswith(".py") else "broken on purpose {{{\n",
+                                       encoding="utf-8")
+            if noticed(cs, path) is False:
                 unseen.add(path)
                 findings.append(f"{path}: the tests of {', '.join(cs)} pass even when this file cannot be loaded, so they do not run it "
                                 "(or they run an installed copy)")
@@ -276,16 +298,21 @@ def measure(project: Path, layout: dict, g, symbols: list[str], limit: int = MAX
         queue = in_turn([b for b in possible if b["path"] not in unseen and serves[b["path"], b["symbol"]]], limit)
         out["untried"] = [describe(b, []) for b in possible if b not in queue]
         for n, b in enumerate(queue):
-            if out["tried"] and time.monotonic() - start > budget:
+            if n and time.monotonic() - start > budget:
                 out["untried"] += [describe(x, []) for x in queue[n:]]
                 break
             cs = serves[b["path"], b["symbol"]]
             (folder / b["path"]).write_text(b["code"](), encoding="utf-8")
-            out["tried"] += 1
-            if noticed(cs):
+            caught = noticed(cs, b["path"])
+            if caught is None:
+                out["invalid"] += 1
+                out["untried"].append(describe(b, []))
+            elif caught:
+                out["tried"] += 1
                 out["noticed"] += 1
                 seen.add(key(describe(b, [])))
             else:
+                out["tried"] += 1
                 findings.append(describe(b, cs))
             (folder / b["path"]).write_text(clean[b["path"]], encoding="utf-8")
         out["seconds"] = round(time.monotonic() - start)
@@ -317,4 +344,4 @@ def code_hash(project: Path, layout: dict) -> str:
 
 
 def measurable(symbols) -> bool:
-    return any(s.partition("::")[0].endswith(".py") for s in symbols)
+    return any(breakable(s.partition("::")[0]) for s in symbols)

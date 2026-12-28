@@ -19,6 +19,8 @@ The main agent gives you the project folder (the one with `.tracespec.json`), th
 
 The line `Read, all in one message:` names the documents and the existing tests to open: open all of it with one message, one Read call per file. In the documents look especially at "Existing code facts" and "Interfaces the tests call", in the tests at the framework, layout, naming and assertion style. The Glob tool lists every file; the Grep tool works wherever it would not read code. A folder with code in it cannot be copied, moved or archived.
 
+What you have opened stays with you, and opening it again costs as much as the first time: do not open a file again to check an edit (a failed edit says so) or because a second brief names it unchanged. Of a long file that the brief does not name, search for the name and read that part.
+
 Rules:
 - Write only test files (the guard allows only the `layout.tests` paths). Never change the documents or anything else. Put new tests where the project's existing tests of that kind live.
 - Each test proves one acceptance criterion (AC), and **its name contains the AC number**: `test_AC31_rejects_empty_cart`, or `it("AC31 rejects an empty cart")`. A test that covers several criteria names all of them. Spell the ID as `AC31`, `AC_31` or `AC-31`; the tools read all three. Rules with no criterion of their own are covered through the criteria that name them. A deterministic tool checks this: every criterion needs at least one test whose name carries its number, and **every new test must name a criterion** or it is rejected. A mention in a comment does not count, and a skipped test does not count.

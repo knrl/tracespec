@@ -93,6 +93,9 @@ GIT_SHOWS_CONTENT = re.compile(
 # what a reviewer may not do in a shell: git commands and check.py commands that change something
 GIT_CHANGES = re.compile(r"\bgit\b[^|;&]*?\s(add|am|apply|checkout|cherry-pick|clean|commit|merge|mv|pull|push|rebase|reset|restore|revert|rm|stash|"
                          r"switch|tag)\b")
+# The quoted folder of a `git -C` that begins the command: its name is no subcommand ("my merge tool"). Only there, so that no text before
+# it can shift how quotes pair; PowerShell also ends a string at a curly quote. Everything after the name is still checked.
+GIT_FOLDER = re.compile(r"""\A([ \t]*git[ \t]+-C[ \t]+)(?:"[^"$`\n\r\u201c\u201d\u201e]*"|'[^'\n\r\u2018\u2019\u201a\u201b]*')(?=[ \t])""")
 CHECK_CHANGES = re.compile(r"check\.py\b[^|;&]*\s--(go|new|baseline|approve|amend|archive|settle|skip|task-start|task-done|quick|reconfirm|overview|"
                            r"install-hooks|init|checks|strength|export)\b")
 
@@ -426,7 +429,7 @@ def review(tool: str, data: dict, cwd: Path) -> None:
         deny(only)
     if tool in SHELL_TOOLS:
         cmd = command_text(tool, data)
-        if any(locate(cwd, path)[0] is not None for path in written_paths(cmd, cwd)) or GIT_CHANGES.search(cmd) or CHECK_CHANGES.search(cmd):
+        if any(locate(cwd, path)[0] is not None for path in written_paths(cmd, cwd)) or GIT_CHANGES.search(GIT_FOLDER.sub(r"\1.", cmd)) or CHECK_CHANGES.search(cmd):
             deny(only)
     sys.exit(0)
 

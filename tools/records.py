@@ -81,7 +81,7 @@ def rows(text: str | None, heading: str, ids: str = r"(IR|ST|T)-\d+") -> list[li
     out = []
     for line in lines[at[0]:at[1]] if at else []:
         cells = split_cells(line)
-        if re.match(ids, cells[0].strip("*` ")) and "<<" not in line:
+        if re.match(ids, cells[0].strip("*` ")) and not any(re.fullmatch(r"<<.*>>", c.strip("*` ")) for c in cells):
             out.append(cells)
     return out
 

@@ -5,7 +5,7 @@
 When the last task is done, `--go` runs gate 4 (every criterion passes, nothing else fails, no file outside "Affected areas" changed), the project's own `checks`, and the strength check. Then it asks for what needs judgement. Never go on with a failing check.
 
 ## Test strength
-The tool breaks the lines that the change wrote or edited on purpose, one small thing at a time in a copy, and runs the linked tests (Python only). Each break that no test noticed is a row ST-n to settle:
+The tool breaks the lines that the change wrote or edited on purpose, one small thing at a time in a copy, and runs the linked tests (Python and languages with braces). Each break that no test noticed is a row ST-n to settle:
 - **A missing test:** a criterion says what should happen there. Ask `tracespec-test-writer` for it by the criterion and the input ("AC-3 at exactly 100"), never by the code or the break. The row settles itself when the tests notice it.
 - **A gap in the documents:** no criterion says what should happen there. The developer decides ([update.md](update.md)).
 - **It changes nothing anyone could see:** `--settle ST-n --as not-a-problem --note "<why>"`.

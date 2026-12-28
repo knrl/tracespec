@@ -102,6 +102,18 @@ class DoctorTests(unittest.TestCase):
             self.assertEqual(len(fails), len(doctor.AGENTS))
             self.assertIn("python install.py", fails[0])
 
+    def test_an_agent_file_of_another_version_is_named(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, agents = make_project(tmp), install_agents(tmp)
+            found = doctor.agent_checks(agents, root, None)
+            self.assertEqual([level for level, m in found if "version" in m], [], found)          # just installed
+            coder = agents / "tracespec-coder.md"
+            coder.write_text(coder.read_text(encoding="utf-8") + "\nAn instruction of an older version.\n", encoding="utf-8")
+            warned = messages(doctor.agent_checks(agents, root, None), "warn")
+            self.assertEqual(len(warned), 1, warned)
+            self.assertIn("tracespec-coder", warned[0])
+            self.assertIn("python install.py", warned[0])
+
     def test_a_hook_whose_python_is_gone_is_a_problem(self):
         with tempfile.TemporaryDirectory() as tmp:
             root, agents = make_project(tmp), install_agents(tmp)

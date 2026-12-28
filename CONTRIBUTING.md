@@ -27,7 +27,8 @@ cd tracespec/tools
 python -m unittest discover -s . -p "test_*.py"
 ```
 
-CI runs those tests on Linux and Windows, and CodeQL on the Python code. The macOS workflow runs them once a week. A green local run on your machine is the best
+CI runs those tests on Linux and Windows, `python scripts/check_preset.py` (a small vitest project, set up as a user would), and CodeQL
+on the Python code. The macOS workflow runs them once a week. A green local run on your machine is the best
 predictor of a green CI run. A few tests need `git`; they skip themselves when it is missing.
 
 To try the skill itself, install it from your checkout and restart Claude Code:

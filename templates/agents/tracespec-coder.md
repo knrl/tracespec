@@ -19,6 +19,8 @@ The main agent gives you the project folder (the one with `.tracespec.json`), th
 
 The line `Read, all in one message:` names what to open: open all of it with one message, one Read call per file. Of the documents you need the rules and criteria of the change (ADDED, MODIFIED, REMOVED), the decisions, **the interfaces the tests call**, the affected areas. The living specs say how the capability behaves now. Then the code around the places you change, and the project's conventions (README, `CLAUDE.md`): match its style, naming, structure, error handling and logging. When you are sent the next task of the same change, read only what is new for it. The Glob tool lists every file; the Grep tool works wherever it would not read a test. A folder with a test in it cannot be copied, moved or archived; take the files you may see by name.
 
+What you have opened stays with you, and opening it again costs as much as the first time: do not open a file again to check an edit (a failed edit says so) or because a second brief names it unchanged. Of a long file that the brief does not name, search for the name and read that part.
+
 Rules:
 - Write only where the guard allows: anywhere in the project except the tests and the protected paths (everything under `.tracespec/`, `docs/features/`, the state file). Stay inside the change's "Affected areas". Do not refactor, rename or reformat code the task does not need.
 - Build exactly the interfaces the documents name: names, locations, signatures, behaviour on error. The tests call those and nothing else.

@@ -29,7 +29,7 @@ Checks:
     check.py <project> --matrix                run the tests and print the change's traceability matrix
     check.py <project> --audit [--no-run] [--ci]   compare the living specs, tests and code with the lock (drift)
     check.py <project> --strength [<target>] [--limit N]   would the tests notice wrong code? Breaks the change's code (or the
-                                               target's) one thing at a time in a copy, and runs its tests (Python only)
+                                               target's) one thing at a time in a copy, and runs its tests (Python, and languages with braces)
 
 Commands that write (the tool does the bookkeeping; the agents cannot):
     check.py <project> --baseline              run the suite, record existing tests and uncommitted files (--new does it)
@@ -690,6 +690,9 @@ def cmd_new(project, layout, args) -> int:
     if not name or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name) or name == "archive" or tier not in ("small", "standard"):
         print("--new <name-in-kebab-case> [--tier small|standard] [--title \"...\"]")
         return 2
+    if not layout["testCmd"]:                            # without a baseline the change would be half started
+        print("\n".join(layout_step(layout_of(project)[1]).lines()))
+        return 2
     state = load_state(project)
     changes = state.setdefault("changes", {})
     if name in changes or change_dir(project, name).exists():
@@ -1133,7 +1136,7 @@ def cmd_strength(project, layout, args) -> int:
         f.add("STRENGTH001", "warning", text)
     print_findings(f, "")
     if r["skipped"]:
-        print(f"not Python, so not measured: {', '.join(r['skipped'])}")
+        print(f"this language is not broken yet, so not measured: {', '.join(r['skipped'])}")
     if r.get("problem"):
         print("NOT MEASURED: " + r["problem"])
         return 2
@@ -1149,7 +1152,8 @@ def cmd_strength(project, layout, args) -> int:
         print("strength: there is nothing in this code to break")
         return 0
     print(f"strength: the tests noticed {r['noticed']} of {r['tried']} deliberate breaks in {r['seconds']} s"
-          + (f" ({r['possible']} possible; --limit N tries more)" if r["possible"] > r["tried"] else ""))
+          + (f" ({r['possible']} possible; --limit N tries more)" if r["possible"] > r["tried"] + r["invalid"] else "")
+          + (f"; {r['invalid']} more did not build, so they are not counted" if r["invalid"] else ""))
     return 0
 
 
@@ -1237,6 +1241,11 @@ def cmd_list(project) -> int:
     return 0
 
 
+def layout_step(problems: list[str]) -> steps.Step:
+    return steps.Step("the layout in .tracespec.json is not complete", [*problems, "find out how this project runs its tests, and "
+                      "confirm it with the developer"], "workflows/discover.md")
+
+
 def where(project: Path, layout: dict, problems: list[str], change: str | None) -> tuple[list[str], steps.Step]:
     """Where the change stands (lines to print) and the one next step. Runs no test, and decides from the files only."""
     state = load_state(project)
@@ -1252,8 +1261,7 @@ def where(project: Path, layout: dict, problems: list[str], change: str | None) 
         out = [f"there is no change '{name}'"] if name and not feat else []
         out.append("no active change" + (f"; unfinished: {', '.join(unfinished)} (go on with one: --change NAME)" if unfinished else ""))
         if problems or not layout["testCmd"]:
-            step = steps.Step("the layout in .tracespec.json is not complete", [*problems, "find out how this project runs its tests, and "
-                              "confirm it with the developer"], "workflows/discover.md")
+            step = layout_step(problems)
         else:
             step = steps.Step("start a change for the request", [
                 "a small edit that changes no behaviour, or a bug fix: workflows/quick.md",
