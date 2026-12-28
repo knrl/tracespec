@@ -36,7 +36,7 @@ python check.py <project> [options]
 
 | Command | Purpose |
 |---|---|
-| `<folder> --init` | Create `.tracespec.json` from what the folder looks like: stack, test and code paths, test command. Never overwrites, and refuses inside an existing project. |
+| `<folder> --init` | Create `.tracespec.json` from what the folder looks like: stack, test and code paths, test command. Never overwrites, and refuses inside an existing project. If the root stack is unknown, lists recognised direct subfolders and suggests initialising one separately or configuring a custom unified test command. |
 | `[<project>] --doctor [--no-run]` | Is this machine and project ready? Checks Python 3.10+, git (optional), the version of Claude Code, the three agents (and whether their files are those of this version) and their guard hook (it asks the real hook to read a hidden file and expects a refusal), that the test command exists and, unless `--no-run`, that it runs once and writes a JUnit report. Prints `ok`, `warn` or `FAIL` per check with the fix; exit 1 when anything fails. |
 
 ### Checks

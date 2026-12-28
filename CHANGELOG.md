@@ -20,6 +20,8 @@ format of what TraceSpec writes into a project; the notes say so when they do.
 
 ### Changed
 
+- When `check.py <folder> --init` cannot recognise the root, it lists recognised direct subfolders and suggests initialising one separately or configuring a custom unified test command. It does not combine their layouts.
+
 - **The tool writes the overview of a small change** (at most 3 rules and 3 decisions) from the approved proposal, before the review. It may be
   edited; until then it follows the documents. For a larger change the agent writes the page while the reviewer works, and no skeleton is created first.
 - **Fewer turns to the first draft.** For a small change `--new ... --go` prints the template with the name, the title and the next free numbers
