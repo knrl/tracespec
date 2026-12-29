@@ -367,8 +367,8 @@ class DetectTests(unittest.TestCase):
             self.assertEqual(result, 0)
             self.assertIn("backend: python", output)
             self.assertIn("frontend: node (vitest)", output)
-            self.assertIn("check.py <subfolder> --init", output)
-            self.assertIn("custom unified test command", output)
+            self.assertIn("delete this .tracespec.json and run `check.py <subfolder> --init`", output)
+            self.assertIn("one test command for the whole repository", output)
 
             state = json.loads(
                 (root / common.STATE).read_text(encoding="utf-8")
@@ -376,6 +376,10 @@ class DetectTests(unittest.TestCase):
             self.assertEqual(state["layout"]["tests"], [])
             self.assertEqual(state["layout"]["code"], [])
             self.assertEqual(state["layout"]["testCmd"], [])
+            # the advice works as printed: while the root file exists, --init in a subfolder is refused
+            (root / common.STATE).unlink()
+            with mock.patch("builtins.print"):
+                self.assertEqual(check.cmd_init(backend), 0)
 
     def test_init_keeps_unknown_guidance_when_no_subfolders_are_recognised(self):
         import check

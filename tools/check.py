@@ -1457,8 +1457,8 @@ def cmd_init(folder: Path) -> int:
                 print(f"  {name}: {stack}")
 
             print(
-                "Run `check.py <subfolder> --init` for one recognised subfolder, "
-                "or configure a custom unified test command in the root .tracespec.json."
+                "Choose one: delete this .tracespec.json and run `check.py <subfolder> --init` in the part you want to work on, "
+                "or keep it and write one test command for the whole repository into its layout (see docs/customization.md)."
             )
         else:
             print("The stack was not recognised: edit layout in .tracespec.json (tests, code, testCmd, junit; see docs/customization.md).")
