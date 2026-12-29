@@ -388,6 +388,8 @@ class BaselineTests(Case):
         self.assertIn("baseline recorded: 3 tests, 1 failing", out)
         self.assertIn("WARNING: the list of tests may be incomplete: 1 test file(s) could not be loaded: tests.test_old", out)
         self.assertNotIn("Add --continue", out)
+        self.assertIn("Repair each file that could not be loaded", out)
+        self.assertNotIn("knownFailing", out)
 
     def test_a_project_whose_only_test_file_is_broken_can_start(self):
         self.pytest("--continue-on-collection-errors")
