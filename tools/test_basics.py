@@ -341,6 +341,63 @@ class ResultsTests(unittest.TestCase):
 
 
 class DetectTests(unittest.TestCase):
+    def test_init_lists_recognised_direct_subfolders_when_root_is_unknown(self):
+        import check
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            backend = root / "backend"
+            backend.mkdir()
+            (backend / "pyproject.toml").write_text(
+                "[project]\nname='backend'\n", encoding="utf-8"
+            )
+
+            frontend = root / "frontend"
+            frontend.mkdir()
+            (frontend / "package.json").write_text(
+                '{"devDependencies":{"vitest":"*"}}', encoding="utf-8"
+            )
+
+            with mock.patch("builtins.print") as printed:
+                result = check.cmd_init(root)
+
+            output = "\n".join(call.args[0] for call in printed.call_args_list)
+
+            self.assertEqual(result, 0)
+            self.assertIn("backend: python", output)
+            self.assertIn("frontend: node (vitest)", output)
+            self.assertIn("delete this .tracespec.json and run `check.py <subfolder> --init`", output)
+            self.assertIn("one test command for the whole repository", output)
+
+            state = json.loads(
+                (root / common.STATE).read_text(encoding="utf-8")
+            )
+            self.assertEqual(state["layout"]["tests"], [])
+            self.assertEqual(state["layout"]["code"], [])
+            self.assertEqual(state["layout"]["testCmd"], [])
+            # the advice works as printed: while the root file exists, --init in a subfolder is refused
+            (root / common.STATE).unlink()
+            with mock.patch("builtins.print"):
+                self.assertEqual(check.cmd_init(backend), 0)
+
+    def test_init_keeps_unknown_guidance_when_no_subfolders_are_recognised(self):
+        import check
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            docs = root / "docs"
+            docs.mkdir()
+            (docs / "README.md").write_text("Documentation", encoding="utf-8")
+
+            with mock.patch("builtins.print") as printed:
+                result = check.cmd_init(root)
+
+            output = "\n".join(call.args[0] for call in printed.call_args_list)
+
+            self.assertEqual(result, 0)
+            self.assertIn("The stack was not recognised", output)
+            self.assertNotIn("Recognised subfolders:", output)
     def test_detect_python(self):
         import check
         with tempfile.TemporaryDirectory() as tmp:

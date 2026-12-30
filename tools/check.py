@@ -1445,7 +1445,25 @@ def cmd_init(folder: Path) -> int:
     print(f"  code:     {', '.join(layout['code']) or '(none found)'}")
     print(f"  test cmd: {' '.join(layout['testCmd']) or '(none found)'}")
     if found["stack"] == "unknown":
-        print("The stack was not recognised: edit layout in .tracespec.json (tests, code, testCmd, junit; see docs/customization.md).")
+        recognised = []
+
+        for child in sorted(folder.iterdir(), key=lambda path: path.name.lower()):
+            if child.is_dir():
+                child_found = detect(child)
+                if child_found["stack"] != "unknown":
+                    recognised.append((child.name, child_found["stack"]))
+
+        if recognised:
+            print("Recognised subfolders:")
+            for name, stack in recognised:
+                print(f"  {name}: {stack}")
+
+            print(
+                "Choose one: delete this .tracespec.json and run `check.py <subfolder> --init` in the part you want to work on, "
+                "or keep it and write one test command for the whole repository into its layout (see docs/customization.md)."
+            )
+        else:
+            print("The stack was not recognised: edit layout in .tracespec.json (tests, code, testCmd, junit; see docs/customization.md).")
     elif "needs" in found["stack"]:
         print(f"Note: {found['stack']}.")
     print("Next: `check.py <folder> --doctor` to check the setup, then /tracespec propose <your request> in Claude Code.")
