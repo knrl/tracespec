@@ -81,15 +81,21 @@ def hook_command(agent_text: str) -> tuple[list[str], bool] | None:
         return None
 
 
+def yours(installed: str) -> list[str]:
+    """The lines that a user may add to the head of an agent file; install.py keeps them."""
+    return re.findall(r"^(?:model|effort):.*$", installed.split("\n---\n")[0], re.M)
+
+
 def is_this_version(name: str, installed: str) -> bool:
-    """Whether an agent file is its template with the two places filled in that the installer fills in."""
+    """Whether an agent file is its template with the two places filled in that the installer fills in, and at most the user's own lines."""
     template = Path(__file__).resolve().parent.parent / "templates" / "agents" / f"{name}.md"
     if not template.is_file():
         return True                                          # nothing to compare with
     pattern = re.escape(template.read_text(encoding="utf-8"))
     for place in ("{python}", "{skill_dir}"):
         pattern = pattern.replace(re.escape(place), r"[^\n]*?")
-    return re.fullmatch(pattern, installed) is not None
+    head, end, rest = installed.partition("\n---\n")
+    return re.fullmatch(pattern, re.sub(r"\n(?:model|effort):[^\n]*", "", head) + end + rest) is not None
 
 
 def agent_checks(agents_dir: Path, project: Path | None, layout: dict | None) -> list[Check]:
@@ -117,11 +123,12 @@ def agent_checks(agents_dir: Path, project: Path | None, layout: dict | None) ->
         if not guard.is_file():
             out.append(("FAIL", f"agent {name}: the hook script {guard} does not exist. Run `python install.py` again"))
             continue
-        verdict = smoke_test(python, guard, role, project, layout)
-        if not verdict and not is_this_version(name, path.read_text(encoding="utf-8", errors="replace")):
+        verdict, text = smoke_test(python, guard, role, project, layout), path.read_text(encoding="utf-8", errors="replace")
+        if not verdict and not is_this_version(name, text):
             verdict = ("warn", f"agent {name} differs from the one of this version (another version, or edited by hand): for this "
                                "version run `python install.py` from the TraceSpec repository, then restart Claude Code")
-        out.append(verdict if verdict else ("ok", f"agent {name} installed, its guard hook starts"))
+        own = f" (your own: {', '.join(yours(text))})" if yours(text) else ""
+        out.append(verdict if verdict else ("ok", f"agent {name} installed, its guard hook starts{own}"))
     return out
 
 

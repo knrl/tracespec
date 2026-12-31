@@ -87,6 +87,23 @@ A comment inside a function is part of that function's text. Calls between funct
 If your project keeps test files next to code files (`foo.ts` and `foo.test.ts`), the build agents leave the hidden ones out of a search by
 name (`glob="!*.test.ts"`). A search that would read a hidden file is refused; listing file names is always allowed.
 
+## Model and effort of the agents
+
+The three agents use the model of your session and its effort level: when you work at `xhigh`, they do too. To choose another one for an agent,
+add a line to the head of its file, for example `~/.claude/agents/tracespec-coder.md`, above the second `---`:
+
+```yaml
+effort: medium
+model: sonnet
+```
+
+With another model the level of your session does not apply, so set both. An update with `python install.py` keeps these two lines, and `--doctor`
+shows them; any other edit is replaced. For all subagents at once, also those of other tools, Claude Code has the environment variables
+`CLAUDE_CODE_SUBAGENT_EFFORT` and `CLAUDE_CODE_SUBAGENT_MODEL`.
+
+The gates judge the result in the same way whatever you choose. What we have measured is only how much thinking there is to save: about half of what
+the agents wrote in two changes of this repository. Whether a lower level then needs more coding attempts is not measured.
+
 ## External references
 
 Tie the chain to a ticket or issue; leave it out if your team does not use a tracker.

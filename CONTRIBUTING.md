@@ -23,8 +23,9 @@ You need Python 3.10 or newer. There are no dependencies: the whole tool is the 
 
 ```bash
 git clone https://github.com/knrl/tracespec.git
-cd tracespec/tools
-python -m unittest discover -s . -p "test_*.py"
+cd tracespec
+python scripts/run_tests.py                 # all tests, side by side: one to three minutes
+python scripts/run_tests.py doctor AC45     # only those with one of these words in their name
 ```
 
 CI runs those tests on Linux and Windows, `python scripts/check_preset.py` (a small vitest project, set up as a user would), and CodeQL
@@ -72,7 +73,7 @@ These are what make a check worth trusting. A pull request that breaks one needs
 | Add a stack preset | `detect` in `tools/check.py`, with a case in `DetectTests` (`tools/test_basics.py`) |
 | Change a workflow or a verb | `workflows/*.md`, the verb table in `SKILL.md`, `docs/commands.md` |
 | Change a template | `templates/*.md` (the check reads their table shapes, so run the tests) |
-| Measure whether a change to the process helps | `bench/` |
+| Measure whether a change to the process helps | `bench/run.py`; `bench/usage.py` shows where the tokens and minutes of any session went |
 | Change an example or the demo in the README | `scripts/make_example.py`, `scripts/demo/demo.tape` |
 | Change the agents | `templates/agents/*.md`; `install.py` renders the hook path into them |
 

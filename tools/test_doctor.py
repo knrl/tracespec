@@ -134,6 +134,19 @@ class DoctorTests(unittest.TestCase):
             self.assertIn("tracespec-coder", warned[0])
             self.assertIn("python install.py", warned[0])
 
+    def test_a_model_or_an_effort_that_the_user_chose_is_shown_and_no_difference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, agents = make_project(tmp), install_agents(tmp)
+            coder = agents / "tracespec-coder.md"
+            fresh = coder.read_text(encoding="utf-8")
+            coder.write_text(fresh.replace("\n---\n", "\nmodel: sonnet\neffort: medium\n---\n", 1), encoding="utf-8")
+            found = doctor.agent_checks(agents, root, None)
+            self.assertEqual(messages(found, "warn"), [])
+            self.assertEqual([m for m in messages(found, "ok") if "your own" in m],
+                             ["agent tracespec-coder installed, its guard hook starts (your own: model: sonnet, effort: medium)"])
+            coder.write_text(fresh + "effort: medium\n", encoding="utf-8")                # not in the head: it does nothing there
+            self.assertEqual(len(messages(doctor.agent_checks(agents, root, None), "warn")), 1)
+
     def test_a_hook_whose_python_is_gone_is_a_problem(self):
         with tempfile.TemporaryDirectory() as tmp:
             root, agents = make_project(tmp), install_agents(tmp)

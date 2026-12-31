@@ -13,7 +13,9 @@ format of what TraceSpec writes into a project; the notes say so when they do.
   A break that does not build is not counted. For such a change `--go` now runs it, which takes up to about two minutes; `"strength": false`
   in the layout turns it off.
 - The reviewer's brief names who calls the changed code, found by name, so the reviewer does not have to search for it.
-
+- **The model and the effort level of each agent are yours to choose.** An update keeps a `model:` or `effort:` line that you add to the head of an
+  installed agent, and `--doctor` shows it. Without one an agent works at the level of your session.
+- **Where did the tokens go?** `bench/usage.py <session id>` shows it for a session and each of its agents, from the transcripts on your computer.
 - **A second example project,** [`examples/library`](examples/library): a small change with one document, a bug fix and a refactor.
 - A short recording at the top of the README, and links to TraceSpec's own specs in [Examples](docs/examples.md).
 - **`--new ... --context <file>...`** also prints the rules and criteria that the files you expect to change have to keep.

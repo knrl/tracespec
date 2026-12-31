@@ -7,18 +7,28 @@
 
 The skill is copied (SKILL.md, process.md, reference.md, VERSION and the workflows, templates and tools folders are replaced, so an update
 leaves no stale files). If this repository is already cloned to <skills dir>/tracespec, nothing is copied and only the agents are
-written. The agent files in templates/agents contain a {skill_dir} placeholder for the hook; it is replaced by the real path.
+written. The agent files in templates/agents contain a {skill_dir} placeholder for the hook; it is replaced by the real path. A `model:` or
+`effort:` line that you added to the head of an installed agent stays.
 Standard library only. Restart Claude Code afterwards: skills and agents are read when a session starts.
 """
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ITEMS = ["SKILL.md", "process.md", "reference.md", "VERSION", "workflows", "templates", "tools"]
+YOURS = re.compile(r"^(?:model|effort):.*$", re.M)       # what a user may add to the head of an agent file; tools/doctor.py knows it too
+
+
+def keep_yours(old: str, new: str) -> tuple[str, list[str]]:
+    """The new agent file with the lines of the user from the head of the old one."""
+    lines = YOURS.findall(old.split("\n---\n")[0]) if "\n---\n" in old else []
+    head, rest = new.split("\n---\n", 1)
+    return "\n".join([head, *lines]) + "\n---\n" + rest, lines
 
 
 def install(skills_dir: Path, agents_dir: Path) -> list[str]:
@@ -44,10 +54,12 @@ def install(skills_dir: Path, agents_dir: Path) -> list[str]:
         text = (tpl.read_text(encoding="utf-8").replace("{skill_dir}", target.resolve().as_posix())
                 .replace("{python}", Path(sys.executable).as_posix()))
         dest = agents_dir / tpl.name
-        changed = dest.is_file() and dest.read_text(encoding="utf-8") != text
+        old = dest.read_text(encoding="utf-8") if dest.is_file() else ""
+        text, yours = keep_yours(old, text)
         with open(dest, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-        done.append(f"agent: {dest}" + (" (updated; any local edits to it were replaced)" if changed else ""))
+        done.append(f"agent: {dest}" + (" (updated; any other local edits to it were replaced)" if old not in ("", text) else "")
+                    + (f" (kept your {', '.join(yours)})" if yours else ""))
     return done
 
 

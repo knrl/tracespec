@@ -27,6 +27,22 @@ A run needs the `claude` program (or `--claude PATH`), `pytest` for the `python`
 Each hidden test is either **asked for** (it fails on the untouched project) or **kept** (it passes there and must go on passing). A task is
 solved when all of them pass. `--check` verifies that this holds for every task and that the reference solution passes; CI runs it.
 
+## Where did it go?
+
+```bash
+python bench/usage.py <session id>        # any Claude Code session on this computer, with its agents
+```
+
+For the session and each of its agents it prints the effort level, the requests, the size of the context, the tokens (new to the cache, written
+again, read, output), the share of the cost, the minutes at work, and the files it opened again. `--help` explains the columns. It reads the
+transcripts under `~/.claude/projects` and prints numbers and file names, never text; nothing leaves the computer.
+
+"Written again" is the column to look at. The cache of an agent lives five minutes. After a longer pause, call or test run, its whole context is
+paid for once more.
+
+A benchmark run stores the same numbers for each session (`agents` in its `.json`) and adds their means to the report. Its sessions stay among your
+transcripts, like every other session.
+
 ## The tasks
 
 | Task | Kind | What makes it easy to get wrong |
