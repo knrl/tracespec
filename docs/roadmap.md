@@ -6,15 +6,16 @@ something, above all if you need it.
 ## Now
 
 1. **Lighter: fewer tokens and less waiting, with the same control and traceability.** Two trial runs of two tasks each in
-   [`bench/`](../bench/README.md) solved nearly all tasks both ways, and a TraceSpec session cost four to seven times as much. Most of an
-   agent's cost is what it has loaded, read again on every turn. In order:
-   - A second brief to the same agent names only what changed since the first (today it names every document and the diff again).
+   [`bench/`](../bench/README.md) solved nearly all tasks both ways, and a TraceSpec session cost four to seven times as much. In two larger
+   changes of this repository we measured where the tokens of the six agents went ([`bench/usage.py`](../bench/README.md#where-did-it-go)): 57% of what
+   they wrote to the cache had been in their context before, a quarter of their cost. The cache of an agent lives five minutes, and an agent that
+   gets its next task after a longer pause pays for everything it has read so far, up to 350 thousand tokens. In order:
+   - After such a pause a new agent takes over. It needs only the documents and the code of its task; by our numbers that costs a fifth less in all.
    - The reviewer reads the changed functions from the diff (`git diff -W`) and opens a file when it needs more, instead of reading every
-     changed file and the diff.
-   - `bench/` records tokens for each agent, so that a change can be judged by what it saves.
-   - Optional: a cheaper model for the test writer and the coder. The gates decide the same way whatever the model.
-   - To be tried with care: line ranges of the affected symbols in the briefs. A study of such retrieval found gains in some settings and
-     [costs up to 28% higher](https://arxiv.org/abs/2609.30725) in others.
+     changed file and the diff. The brief says which tests have just run, so that nobody runs them again.
+   - The brief names a long file with the lines that belong to the changed rules, instead of all of it. With care: a study of such retrieval
+     found gains in some settings and [costs up to 28% higher](https://arxiv.org/abs/2609.30725) in others.
+   - To be discussed: the test writer and the coder at the same time. It would save time and might cost attempts.
 2. **Languages other than Python.** The test commands for vitest, jest, .NET, Maven and Go have been run on small real projects, by hand; Gradle has
    not; CI runs Python and one vitest project. `--strength` changes only operators and values outside Python, and does not break Rust, Ruby, PHP or Swift.
 3. **TraceSpec on TraceSpec.** This repository's own changes go through the process. It is the only test of what a benchmark of single tasks

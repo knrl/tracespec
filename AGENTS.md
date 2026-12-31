@@ -12,7 +12,8 @@ development, run by agents. The root of the repository is the skill folder (`SKI
 ## Commands
 
 ```bash
-cd tools && python -m unittest discover -s . -p "test_*.py"     # all tests; run before every commit
+python scripts/run_tests.py                                       # all tests, side by side; run before every commit
+python scripts/run_tests.py brief AC45                            # only those with one of these words in their name
 python tools/check.py --version                                   # the version
 python install.py --claude-dir /tmp/some-dir                      # try the installer without touching ~/.claude
 ```

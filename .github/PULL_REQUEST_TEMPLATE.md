@@ -12,7 +12,7 @@ Small fixes and docs: open the pull request directly. Anything bigger: link the 
 
 <!--
 The failing-then-passing test, repro steps, or before/after output.
-Tests: cd tools && python -m unittest discover -s . -p "test_*.py"
+Tests: python scripts/run_tests.py
 Say which operating system and Python version you ran them on.
 -->
 

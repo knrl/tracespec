@@ -56,6 +56,10 @@ not hand-edit anything under `.tracespec/`; the tools write it, and an edit is r
 **Start `apply` in a fresh session.** Progress lives in the checkboxes of `tasks.md`, so a new session resumes at the first unticked
 task, and a clean context suits the build agents.
 
+**Look at what a change used when it cost more than you expected.** `python bench/usage.py <session id>`, in a clone of TraceSpec, shows for each
+agent of a session where the tokens and the minutes went, and at which effort level it ran. An agent runs at the level of your session unless you
+[choose another one](customization.md#model-and-effort-of-the-agents).
+
 **Never relax a test to get a pass.** A test that looks wrong is a dispute: stop, and go back to the criterion with `update`. The
 tool allows three coding attempts per task for a reason; a fourth attempt without new evidence is a signal that the spec has
 a gap.

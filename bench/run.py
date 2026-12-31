@@ -30,6 +30,9 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import usage  # noqa: E402
+
 REPO = HERE.parent
 BASE = HERE / "project"
 ARMS = ("plain", "tracespec")
@@ -150,7 +153,7 @@ def allowed(arm: str) -> list[str]:
 
 
 def command(claude: list[str], text: str, arm: str, args) -> list[str]:
-    cmd = [*claude, "-p", text, "--output-format", "json", "--no-session-persistence", "--permission-mode", "acceptEdits", "--max-budget-usd", str(args.max_usd)]
+    cmd = [*claude, "-p", text, "--output-format", "json", "--permission-mode", "acceptEdits", "--max-budget-usd", str(args.max_usd)]
     cmd += ["--model", args.model] if args.model else []
     # without skills, plain Claude cannot reach for TraceSpec (or for anything else that is installed here)
     cmd += ["--add-dir", str(skill_folder())] if arm == "tracespec" else ["--disable-slash-commands"]
@@ -198,7 +201,7 @@ def session(claude: list[str], task: str, arm: str, n: int, args, out: Path) -> 
             row["problem"] = "" if answer and not answer.get("is_error") and answer.get("subtype", "success") == "success" else \
                 str(answer.get("subtype") or answer.get("result") or p.stderr.strip()[-300:] or f"exit {p.returncode}")
             row.update(usd=answer.get("total_cost_usd"), turns=answer.get("num_turns"), tokens=tokens(answer), refused=refused(answer),
-                       said=str(answer.get("result") or "")[-1500:])
+                       said=str(answer.get("result") or "")[-1500:], session=answer.get("session_id"), agents=usage.session(answer.get("session_id")))
         except subprocess.TimeoutExpired:
             row["problem"] = f"stopped after {args.max_minutes} minutes"
         row["minutes"] = round((time.monotonic() - start) / 60, 2)
@@ -222,6 +225,22 @@ def show(v: float | None, form: str = ".2f") -> str:
     return "-" if v is None else format(v, form)
 
 
+def by_agent(rows: list[dict]) -> list[str]:
+    """What each kind of agent used, as the mean of the sessions whose transcripts were found."""
+    out = []
+    for arm in ARMS:
+        rs = [r["agents"] for r in rows if r["arm"] == arm and r.get("agents")]
+        kinds = {name: usage.together([a for r in rs for a in r if a["agent"] == name], name) for name in dict.fromkeys(a["agent"] for r in rs for a in r)}
+        whole = sum(k["cost"] for k in kinds.values()) or 1
+        for name, k in kinds.items():
+            mean_of = lambda key: k[key] / len(rs)  # noqa: E731,B023
+            out.append(f"| {arm} | {name} | {mean_of('calls'):.0f} | " + " | ".join(f"{mean_of(x) / 1000:.0f}" for x in ("new", "again", "read", "output"))
+                       + f" | {100 * k['cost'] / whole:.0f}% | {mean_of('model') + mean_of('tools'):.1f} |")
+    head = ["", "Where it went, as the mean of a session, in thousand tokens (`bench/usage.py --help` explains the columns):", "",
+            "| Arm | Agent | Calls | New | Again | Read | Output | Cost | Minutes at work |", "|---|---|---|---|---|---|---|---|---|"]
+    return head + out if out else []
+
+
 def report(rows: list[dict]) -> str:
     arms = [a for a in ARMS if any(r["arm"] == a for r in rows)]
     out = ["| Task | Arm | Solved | Asked for | Kept | USD | Output tokens | Minutes |", "|---|---|---|---|---|---|---|---|"]
@@ -238,6 +257,7 @@ def report(rows: list[dict]) -> str:
         out.append(f"| {arm} | {len(rs)} | {sum(r['solved'] for r in rs)} | {100 * sum(r['new'] for r in rs) / max(1, sum(r['newOf'] for r in rs)):.0f}% | "
                    f"{100 * sum(r['kept'] for r in rs) / max(1, sum(r['keptOf'] for r in rs)):.0f}% | {show(mean(r.get('usd') for r in rs))} | "
                    f"{show(mean(r['minutes'] for r in rs), '.1f')} |")
+    out += by_agent(rows)
     failed = [f"- {r['task']}, {r['arm']}, run {r['run']}: {', '.join(n.split('hidden.')[-1] for n in r['failed'])}" for r in rows if r["failed"]]
     trouble = [f"- {r['task']}, {r['arm']}, run {r['run']}: {r['problem']}" for r in rows if r.get("problem")]
     out += ["", "Tests that failed:", *failed] if failed else []

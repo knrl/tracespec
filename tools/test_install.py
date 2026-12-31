@@ -36,6 +36,27 @@ class InstallTests(unittest.TestCase):
                                                               + "/tools/guard.py", role], False))
                 self.assertIn("          onFailure: block\n", text)
 
+    def test_an_update_keeps_the_model_and_the_effort_that_the_user_chose(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            agents = Path(tmp) / "agents"
+            install = lambda: run(REPO / "install.py", "--skills-dir", str(Path(tmp) / "skills"), "--agents-dir", str(agents))  # noqa: E731
+            install()
+            coder = agents / "tracespec-coder.md"
+            fresh = coder.read_text(encoding="utf-8")
+            chosen = fresh.replace("\n---\n", "\neffort: medium\nmodel: sonnet\n---\n", 1)
+            coder.write_text(chosen + "\nmodel: this line is not in the head\n", encoding="utf-8")
+            out = install().stdout
+            self.assertEqual(coder.read_text(encoding="utf-8"), chosen)                 # the head as it was, the rest from this version
+            self.assertRegex(out, r"tracespec-coder\.md \(updated; any other local edits to it were replaced\) \(kept your effort: medium, model: sonnet\)")
+            self.assertEqual(out.count("kept your"), 1)
+            out = install().stdout                                                      # once more: nothing twice
+            self.assertEqual(coder.read_text(encoding="utf-8"), chosen)
+            self.assertNotIn("updated", out)
+            self.assertIn("kept your effort: medium, model: sonnet", out)
+            coder.write_text("no head at all\nmodel: x\n", encoding="utf-8")
+            install()
+            self.assertEqual(coder.read_text(encoding="utf-8"), fresh)
+
     def test_an_update_removes_files_the_new_version_no_longer_has(self):
         with tempfile.TemporaryDirectory() as tmp:
             skills, agents = Path(tmp) / "skills", Path(tmp) / "agents"

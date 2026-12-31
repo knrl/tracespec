@@ -53,4 +53,5 @@ Delete `~/.claude/skills/tracespec` and the two agent files `~/.claude/agents/tr
 `.git/hooks/post-commit`, `post-merge` and `post-checkout` if you installed hooks.
 
 **Which models does it use?**
-Whatever your Claude Code session uses. The behaviour of the agents depends on the model; the checks do not.
+Whatever your Claude Code session uses, at its effort level. [One line in the file of an agent](customization.md#model-and-effort-of-the-agents)
+changes either. The behaviour of the agents depends on the model; the checks do not.
